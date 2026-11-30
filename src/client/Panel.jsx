@@ -142,6 +142,8 @@ export function KitForecastPanel({ ctx }) {
   const [now, setNow] = React.useState(Date.now())
   const [tickAt, setTickAt] = React.useState(0)
   const [tickState, setTickState] = React.useState('idle') // idle | ok | fail
+  // 手动「刷新K线」进行中（和跑模型的 running 区分开）
+  const [quoteRefreshing, setQuoteRefreshing] = React.useState(false)
   // 心跳拿到的实时盘口：独立于预测结果，盘中每分钟都会更新
   const [liveQuote, setLiveQuote] = React.useState(null)
   // 未收盘那根 K 线：用于图上画一根会长的动态蜡烛
@@ -372,6 +374,34 @@ export function KitForecastPanel({ ctx }) {
   React.useEffect(() => {
     if (settingsOpen) loadModels()
   }, [settingsOpen, loadModels])
+
+  /**
+   * 只刷新行情：重拉盘口 + 当前周期的 K 线，**不重算预测**。
+   *
+   * 和 run() 的区别：run() 是跑模型（20–70 秒，会消耗 GPU），
+   * 这里只是几 KB 的行情请求，用来让「现价 / 最新一根 K 线」立刻对齐。
+   * 预测结果保持不动，图上已实现的真实 bar 会跟着更新。
+   */
+  const refreshQuote = React.useCallback(async () => {
+    const code = selected?.code ?? result?.code
+    if (!code) return
+    setQuoteRefreshing(true)
+    try {
+      const [tick, barsData] = await Promise.all([
+        fetchTick(code, scale).catch(() => null),
+        loadPreview(code, scale),
+      ])
+      if (tick?.quote) setLiveQuote({ ...tick.quote, code })
+      setLiveCandle(tick?.forming ?? null)
+      if (tick?.asOf) setLatestBar(tick.asOf)
+      setTickAt(Date.now())
+      setTickState(tick ? 'ok' : 'fail')
+      if (!barsData) setNotice(t('refreshBarsFail'))
+      else setNotice('')
+    } finally {
+      setQuoteRefreshing(false)
+    }
+  }, [selected?.code, result?.code, scale, loadPreview, t])
 
   const refreshStatus = React.useCallback(async () => {
     try {
@@ -1198,8 +1228,23 @@ export function KitForecastPanel({ ctx }) {
             <span>
               {t('staleResult')} {latestBar}
             </span>
+            {/*
+              这里只刷新行情（K 线），不重跑模型。
+              以前这个按钮调的是 run()，点一下要等 20–70 秒，
+              而文案只说「行情已更新」，很容易被当成刷新按钮。
+              要重算预测请用右侧的「重新预测」。
+            */}
+            <button
+              type="button"
+              className="kfc-ghost"
+              disabled={quoteRefreshing}
+              title={t('refreshBarsHint')}
+              onClick={refreshQuote}
+            >
+              {quoteRefreshing ? t('refreshingBars') : t('refreshBars')}
+            </button>
             <button type="button" className="kfc-ghost" onClick={() => run({ silent: true })}>
-              {t('refreshNow')}
+              {t('rerun')}
             </button>
           </div>
         ) : null}

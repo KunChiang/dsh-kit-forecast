@@ -91,6 +91,8 @@ profile 的 `package.json`，让它参与配置组合：
 | --- | --- |
 | 大盘 | 顶部固定一栏，8 个主要指数 + 涨跌家数；点指数即把它当标的（也能预测） |
 | 图表 | 滚轮缩放、拖拽平移、悬停看数值；预测分位带 + 中位路径 |
+| 刷新K线 | 只重拉现价与最新 K 线（几 KB，秒级），**不重跑模型**；预测结果保持不动 |
+| 重新预测 | 才跑模型（占用 GPU，20–70 秒） |
 | 对比历史 | 叠加过去几次预测的中位线与真实收盘，看模型准不准 |
 | AI 解读 | 把大盘、预测分布、历史复盘、公告新闻交给 DSH 已配置的模型，Markdown 输出 |
 | AI 修正 | 模型给出修正后的末端收益，图上以橙色虚线叠加（夹在 q05~q95 内） |
@@ -201,7 +203,7 @@ $DSH_HOME/kit-forecast/
 ```bash
 npm install
 npm run build      # esbuild 打包 client + 复制 host 到 lib/
-npm test           # 111 项
+npm test           # 117 项
 npm run check      # Host 端自检（真实权重跑一次预测）
 npm run preview    # 生成预览截图；加 --serve 起本地预览服务
 npm run model      # 单独下载权重

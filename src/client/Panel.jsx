@@ -1,5 +1,5 @@
 import React from 'react'
-import { fetchBars, fetchHistory, fetchMarket, fetchModels, fetchNews, fetchState, fetchStatus, fetchTick, forgetStock, patchState, refineForecast, runForecast, runInsight, runSetup, searchStocks } from './api.js'
+import { fetchBars, fetchHistory, fetchMarket, fetchMetals, fetchModels, fetchNews, fetchState, fetchStatus, fetchTick, forgetStock, patchState, refineForecast, runForecast, runInsight, runSetup, searchStocks } from './api.js'
 import { ForecastChart } from './Chart.jsx'
 import { ProgressOverlay } from './ProgressOverlay.jsx'
 import { InsightPanel } from './InsightPanel.jsx'
@@ -8,7 +8,7 @@ import { SettingsDialog } from './SettingsDialog.jsx'
 import { NewsPanel } from './NewsPanel.jsx'
 import { Select } from './Select.jsx'
 import { NS } from './i18n.js'
-import { inTradingSession, relativeTime, sortWatchlist, togglePin, touchWatchlist, visibleWatchlist } from './store.js'
+import { inTradingSession, isMetalCode, isMetalDayOnly, relativeTime, sortWatchlist, togglePin, touchWatchlist, visibleWatchlist } from './store.js'
 
 const QUALITY = [
   { key: 'fast', paths: 0.5, steps: 0.6 },
@@ -158,6 +158,10 @@ export function KitForecastPanel({ ctx }) {
   // 大盘概览（下面的大盘轮询与 AI 解读都会用到，必须声明在使用之前）
   const [market, setMarket] = React.useState(null)
   const [marketLoading, setMarketLoading] = React.useState(false)
+  // 贵金属：伦敦金/银 + 沪金/沪银主连，10 秒轮询
+  const [metals, setMetals] = React.useState(null)
+  const [metalsLoading, setMetalsLoading] = React.useState(false)
+  const [metalsError, setMetalsError] = React.useState(null)
   // AI 解读
   const [insight, setInsight] = React.useState({ state: 'idle', text: '', model: '', error: null })
   // 设置弹窗：目前只有「AI 用哪个模型」
@@ -185,6 +189,11 @@ export function KitForecastPanel({ ctx }) {
   const searchTokenRef = React.useRef(0)
   // 行情预览已经加载到哪一根（心跳据此判断要不要重载）
   const previewAsOfRef = React.useRef('')
+
+  // 当前标的与贵金属分支：多个 effect 与渲染都要用，必须在它们之前算好
+  const currentCode = selected?.code ?? result?.code ?? null
+  const metalActive = isMetalCode(currentCode)
+  const metalDayOnly = metalActive && isMetalDayOnly(currentCode)
 
   const running = phase === 'running'
   runningRef.current = running
@@ -214,7 +223,7 @@ export function KitForecastPanel({ ctx }) {
       const data = await fetchBars(code, scale, 400)
       const bars = data.bars ?? []
       previewAsOfRef.current = bars.at(-1)?.t ?? ''
-      setPreviewBars({ code: data.code, scale, bars, source: data.source })
+      setPreviewBars({ code: data.code, scale: data.scale ?? scale, bars, source: data.source })
       return data
     } catch {
       setPreviewBars(null)
@@ -282,6 +291,37 @@ export function KitForecastPanel({ ctx }) {
     }, 20000)
     return () => clearInterval(id)
   }, [loadMarket])
+
+  /** 贵金属：10 秒轮询；失败时保留上一次数据并在标题栏提示。 */
+  const loadMetals = React.useCallback(async () => {
+    setMetalsLoading(true)
+    try {
+      const data = await fetchMetals()
+      if (data?.ok) {
+        setMetals({ items: data.items ?? [], ratio: data.ratio ?? null, fetchedAt: data.fetchedAt ?? null, degraded: Boolean(data.degraded) })
+        setMetalsError(data.error ?? null)
+      } else {
+        setMetalsError(data?.error?.message ?? 'metals failed')
+      }
+    } catch (error) {
+      setMetalsError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setMetalsLoading(false)
+    }
+  }, [])
+
+  React.useEffect(() => {
+    loadMetals()
+    const id = setInterval(() => {
+      if (document.visibilityState === 'visible') loadMetals()
+    }, 10000)
+    const onFocus = () => loadMetals()
+    window.addEventListener('focus', onFocus)
+    return () => {
+      clearInterval(id)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [loadMetals])
 
   /** 用 DSH 已配置的模型解读当前情况（大盘 + 个股 + 预测 + 消息面）。 */
   const insightAbortRef = React.useRef(null)
@@ -566,6 +606,11 @@ export function KitForecastPanel({ ctx }) {
       setPhase('error')
       return
     }
+    // 贵金属的价格尺度不在模型训练分布里，明确拒绝而不是给一串看似专业的胡话
+    if (isMetalCode(target)) {
+      setNotice(t('metalsNote'))
+      return
+    }
     if (status && status.ready === false) {
       setError(t('needSetup'))
       setPhase('error')
@@ -716,6 +761,8 @@ export function KitForecastPanel({ ctx }) {
     if (!hydrated) return undefined
     const code = selected?.code ?? result?.code
     if (!code) return undefined
+    // 贵金属没有「盘口心跳」：报价走大盘条同一份快照，K 线在选中时已经拉过
+    if (isMetalCode(code)) return undefined
     // 行情刷新频率：盘中 15–20 秒（保证价格是活的），休市降到 5 分钟（价格不会变）
     const open = inTradingSession()
     // 盘中：短周期 10 秒、长周期 15 秒；休市 2 分钟（价格不会变，但保持轻量探测）
@@ -783,10 +830,18 @@ export function KitForecastPanel({ ctx }) {
     persist({ prefs: { scale, quality, applyLimit, autoRefresh, comparePast, incremental } })
   }, [hydrated, scale, quality, applyLimit, autoRefresh, comparePast, incremental, persist])
 
+  // 外盘贵金属只有日线：选中它时把周期收敛到 1d，工具栏不再显示无意义的分钟档
+  React.useEffect(() => {
+    if (!metalDayOnly) return
+    if (scale !== '1d') setScale('1d')
+  }, [metalDayOnly, scale])
+
   const pick = (item, { runNow = false } = {}) => {
     // 每只股票记住自己上次看的周期（来自 Host 的 notes），切回来还是那个粒度
     const preferred = item.scale ?? notes[item.code] ?? scale
-    const valid = SCALE_ORDER.includes(preferred) ? preferred : scale
+    let valid = SCALE_ORDER.includes(preferred) ? preferred : scale
+    // 伦敦金/银只有日线，别让它带着 1m 之类的标签进图表
+    if (isMetalCode(item.code) && isMetalDayOnly(item.code)) valid = '1d'
     setSelected(item)
     setKeyword(`${item.name} ${item.code}`)
     setSuggestions([])
@@ -803,9 +858,9 @@ export function KitForecastPanel({ ctx }) {
     }
     setPreviewBars(null)
     loadPreview(item.code, valid)
-    loadNews(item.code)
+    if (!isMetalCode(item.code)) loadNews(item.code)
     // 默认只画行情；只有调用方明确要求时才预测（例如从联想里回车）
-    if (runNow) run({ code: item.code, name: item.name, scale: valid })
+    if (runNow && !isMetalCode(item.code)) run({ code: item.code, name: item.name, scale: valid })
   }
 
   const onKeywordKey = (event) => {
@@ -910,12 +965,19 @@ export function KitForecastPanel({ ctx }) {
     : SCALE_ORDER.map((key) => ({ key, label: key, Lc: 0, Lh: 0 }))
   const ready = status?.ready === true
   const setupVisible = !ready && status !== null && !setup.running
+  const activeCode = currentCode
+  activeCodeRef.current = activeCode
+  // 贵金属没有盘口心跳：报价直接复用大盘条里的那份快照，选中即展示
+  const metalItem = metalActive
+    ? (metals?.items ?? []).find((item) => item.code === activeCode) ?? null
+    : null
+  const metalQuote = metalItem
+    ? { ...metalItem, time: metalItem.date ? `${metalItem.date} ${metalItem.time ?? ''}`.trim() : metalItem.time }
+    : null
   // 优先显示心跳拿到的最新盘口；预测结果里附带的报价只在没有心跳时兜底
-  const quote = (liveQuote && (!result || liveQuote.code === result.code) ? liveQuote : result?.quote) ?? null
+  const quote = metalQuote ?? ((liveQuote && (!result || liveQuote.code === result.code) ? liveQuote : result?.quote) ?? null)
   const quoteUp = (quote?.changePercent ?? 0) >= 0
   const stale = Boolean(result?.asOf && latestBar && latestBar !== result.asOf)
-  const activeCode = selected?.code ?? result?.code ?? null
-  activeCodeRef.current = activeCode
   const activeName = selected?.name ?? result?.name ?? ''
   const pinned = Boolean(watchlist.find((entry) => entry.code === activeCode)?.pinned)
   const chips = visibleWatchlist(watchlist)
@@ -964,6 +1026,7 @@ export function KitForecastPanel({ ctx }) {
 
       <MarketBar
         data={market}
+        metals={metals}
         loading={marketLoading}
         activeCode={activeCode}
         t={t}
@@ -1045,7 +1108,7 @@ export function KitForecastPanel({ ctx }) {
           value={scale}
           title={t('scaleHint')}
           width={188}
-          options={scales.map((item) => ({
+          options={(metalDayOnly ? scales.filter((item) => item.key === '1d') : scales).map((item) => ({
             value: item.key,
             label: `${item.key} · ${item.label}`,
             hint: `${item.Lc}/${item.Lh}`,
@@ -1081,8 +1144,8 @@ export function KitForecastPanel({ ctx }) {
           type="button"
           className={`kfc-iconBtn ${pinned ? 'on' : ''}`}
           onClick={starCurrent}
-          disabled={!activeCode}
-          title={pinned ? t('unpinHint') : t('pinHint')}
+          disabled={!activeCode || metalActive}
+          title={metalActive ? t('metalsNote') : (pinned ? t('unpinHint') : t('pinHint'))}
         >
           <StarIcon filled={pinned} />
         </button>
@@ -1176,6 +1239,8 @@ export function KitForecastPanel({ ctx }) {
                 <span>低 {priceStr(quote.low)}</span>
                 <span>量 {numStr(quote.volume)}</span>
                 <span>{quoteTime(quote.time)}</span>
+                {metalItem ? <span>{metalItem.unit}</span> : null}
+                {metalItem ? <span className="kfc-chip">{t(metalItem.group === 'spot' ? 'metalsSpot' : 'metalsFutures')}</span> : null}
                 {tickAt > 0 ? (
                   <span className="kfc-tickAge">
                     {t('quoteUpdated')} {relativeTime(new Date(tickAt).toISOString(), now)}
@@ -1212,8 +1277,8 @@ export function KitForecastPanel({ ctx }) {
           <button
             type="button"
             className="kfc-run kfc-runInline"
-            disabled={running || !activeCode}
-            title={activeCode ? t('runHint') : t('needStock')}
+            disabled={running || !activeCode || metalActive}
+            title={metalActive ? t('metalsNote') : (activeCode ? t('runHint') : t('needStock'))}
             onClick={() => run({ silent: Boolean(result) })}
           >
             {running ? t('running') : result ? t('rerun') : t('runForecast')}
@@ -1281,13 +1346,17 @@ export function KitForecastPanel({ ctx }) {
               liveCandle={liveCandle}
               realizedBars={realizedBars}
               refined={refine.path}
+              showVolume={!metalActive || (chartData?.history ?? []).some((bar) => (bar.v ?? 0) > 0)}
+              defaultBars={metalActive ? (metalDayOnly ? 90 : 180) : null}
             />
             {isPreview ? (
               <div className="kfc-previewBar">
-                <span>{t('previewOnly')}</span>
-                <button type="button" className="kfc-primary" onClick={() => run()}>
-                  {t('runForecast')}
-                </button>
+                <span>{metalActive ? t('metalsNote') : t('previewOnly')}</span>
+                {metalActive ? null : (
+                  <button type="button" className="kfc-primary" onClick={() => run()}>
+                    {t('runForecast')}
+                  </button>
+                )}
               </div>
             ) : null}
             {!isPreview && comparePast && overlays && overlays.some((item) => item.verify) ? (
@@ -1376,6 +1445,9 @@ export function KitForecastPanel({ ctx }) {
           并排可以同时看到，也比上下堆叠省一屏高度。
           窄容器（侧边栏拖窄时）自动回落成上下堆叠，见 .kfc-infoGrid 的容器查询。
         */}
+        {metalActive ? (
+          <div className="kfc-metalsNote">{t('metalsNote')}</div>
+        ) : (
         <div className="kfc-infoGrid">
           <InsightPanel
             state={insight.state}
@@ -1405,6 +1477,7 @@ export function KitForecastPanel({ ctx }) {
             />
           ) : null}
         </div>
+        )}
 
         <div className="kfc-footNote">{ready || !status ? t('footNote') : t('footModelMissing')}</div>
       </section>

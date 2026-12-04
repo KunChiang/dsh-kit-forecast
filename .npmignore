@@ -1,0 +1,15 @@
+# 构建/开发产物不进包（files 白名单之外再兜一层）
+node_modules/
+dist/
+test/
+src/
+package-lock.json
+
+# Python 字节码缓存：跨版本不兼容，且会掩盖源码更新
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# 系统文件
+.DS_Store

@@ -61,6 +61,10 @@ export function ForecastChart({
   realizedBars = null,
   // AI 修正后的路径（虚线，按时间戳对齐）
   refined = null,
+  // 没有成交量数据时（贵金属外盘）收掉成交量窗，把高度全部让给蜡烛
+  showVolume = true,
+  // 贵金属的默认视窗：按根数取尾部，比「最近一个交易日」更可控
+  defaultBars = null,
 }) {
   const canvasRef = React.useRef(null)
   const wrapRef = React.useRef(null)
@@ -73,6 +77,15 @@ export function ForecastChart({
 
   // 绘制时把几何信息记下来，供滚轮/拖拽把像素换算成 bar 下标
   const geomRef = React.useRef({ step: 1, plotLeft: 0, plotWidth: 0, viewStart: 0, viewCount: 1, total: 1 })
+
+  // 默认视窗：平时是「最近一个交易日」；贵金属给了 defaultBars 就按根数取尾部
+  const defaultView = React.useCallback(() => {
+    const history = data?.history ?? []
+    const nPred = data?.pathMedian?.length ?? 0
+    const total = history.length + nPred
+    if (Number.isFinite(defaultBars) && defaultBars > 0) return tailView(total, defaultBars)
+    return sessionView(history, nPred, data?.scale)
+  }, [data?.history, data?.pathMedian?.length, data?.scale, defaultBars])
 
   // 换股票 / 换周期 / 出新预测时，把视窗重置成「最近一个交易日」。
   //
@@ -87,7 +100,7 @@ export function ForecastChart({
     (data?.nPaths ?? 0) > 0 ? data?.asOf ?? '' : '',
   ].join('|')
   React.useEffect(() => {
-    setView(sessionView(data?.history ?? [], data?.pathMedian?.length ?? 0, data?.scale))
+    setView(defaultView())
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resetKey])
 
@@ -135,7 +148,7 @@ export function ForecastChart({
     const padLeft = 8
     const padRight = 66
     const padTop = 12
-    const volH = Math.round(heightPx * 0.16)
+    const volH = showVolume ? Math.round(heightPx * 0.16) : 0
     const axisH = 18
     const plotH = heightPx - padTop - volH - axisH - 6
     const plotW = width - padLeft - padRight
@@ -455,30 +468,32 @@ export function ForecastChart({
 
     // ---- 成交量 ----------------------------------------------------------
     const volTop = padTop + plotH + 8
-    const vMax = Math.max(
-      1,
-      ...hist.map((b) => (inView(hist.indexOf(b)) ? b.v : 0)),
-      ...(data.bands?.volume?.q50 ?? []).map((v) => v * 1.1),
-    )
-    const vBarW = Math.max(1, candleW * 0.8)
-    hist.forEach((bar, i) => {
-      if (!inView(i)) return
-      const x = xOf(i)
-      const hgt = (bar.v / vMax) * volH
-      ctx.fillStyle = bar.c >= bar.o ? 'rgba(224,74,74,0.35)' : 'rgba(34,160,107,0.35)'
-      ctx.fillRect(x - vBarW / 2, volTop + volH - hgt, vBarW, hgt)
-    })
-    ;(data.bands?.volume?.q50 ?? []).forEach((v, i) => {
-      if (!inView(nHist + i)) return
-      const real = realizedByTime.get(predTimes[i])
-      const x = xOf(nHist + i)
-      const value = real ? real.v : v
-      const hgt = (value / vMax) * volH
-      ctx.fillStyle = real
-        ? (real.c >= real.o ? 'rgba(224,74,74,0.5)' : 'rgba(34,160,107,0.5)')
-        : 'rgba(59,130,246,0.55)'
-      ctx.fillRect(x - vBarW / 2, volTop + volH - hgt, vBarW, hgt)
-    })
+    if (showVolume) {
+      const vMax = Math.max(
+        1,
+        ...hist.map((b) => (inView(hist.indexOf(b)) ? b.v : 0)),
+        ...(data.bands?.volume?.q50 ?? []).map((v) => v * 1.1),
+      )
+      const vBarW = Math.max(1, candleW * 0.8)
+      hist.forEach((bar, i) => {
+        if (!inView(i)) return
+        const x = xOf(i)
+        const hgt = (bar.v / vMax) * volH
+        ctx.fillStyle = bar.c >= bar.o ? 'rgba(224,74,74,0.35)' : 'rgba(34,160,107,0.35)'
+        ctx.fillRect(x - vBarW / 2, volTop + volH - hgt, vBarW, hgt)
+      })
+      ;(data.bands?.volume?.q50 ?? []).forEach((v, i) => {
+        if (!inView(nHist + i)) return
+        const real = realizedByTime.get(predTimes[i])
+        const x = xOf(nHist + i)
+        const value = real ? real.v : v
+        const hgt = (value / vMax) * volH
+        ctx.fillStyle = real
+          ? (real.c >= real.o ? 'rgba(224,74,74,0.5)' : 'rgba(34,160,107,0.5)')
+          : 'rgba(59,130,246,0.55)'
+        ctx.fillRect(x - vBarW / 2, volTop + volH - hgt, vBarW, hgt)
+      })
+    }
 
     // ---- 时间轴 ----------------------------------------------------------
     const labelCount = Math.max(2, Math.min(7, Math.floor(plotW / 84)))
@@ -515,7 +530,7 @@ export function ForecastChart({
       }
     }
     // 注意：livePrice / overlays / liveCandle / view 都必须进依赖，否则画布不重绘
-  }, [data, height, hover, hoverPos, overlays, livePrice, liveCandle, realizedBars, refined, view])
+  }, [data, height, hover, hoverPos, overlays, livePrice, liveCandle, realizedBars, refined, view, showVolume, defaultBars])
 
   React.useEffect(() => {
     draw()
@@ -650,7 +665,7 @@ export function ForecastChart({
 
   const total = (data?.history?.length ?? 0) + (data?.pathMedian?.length ?? 0)
   const shown = visibleCount(view, total)
-  const auto = sessionView(data?.history ?? [], data?.pathMedian?.length ?? 0, data?.scale)
+  const auto = defaultView()
   const zoomed = !sameView(view, auto)
 
   // 浮层跟着鼠标走，但要翻转到不越界的一侧

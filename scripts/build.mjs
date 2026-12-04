@@ -70,7 +70,7 @@ ${body}
 `
 writeFileSync(join(libDir, 'client.js'), wrapped, 'utf8')
 
-for (const file of ['index.js', 'datasource.js', 'engine.js', 'state.js', 'news.js', 'insight.js']) {
+for (const file of ['index.js', 'datasource.js', 'engine.js', 'state.js', 'news.js', 'insight.js', 'metals.js']) {
   copyFileSync(join(root, 'src', 'host', file), join(libDir, file))
 }
 

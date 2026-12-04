@@ -1036,8 +1036,9 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
 .kfc-market {
   flex: none;
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 6px 12px;
   /* 左右内边距抵消第一个/最后一个指数块的内边距，文字与搜索框对齐 */
   padding: 0 10px 9px;
   /* 吸顶在 header 下方：偏移由脚本按 header 实测高度注入，避免被 header 压住 */
@@ -1057,12 +1058,28 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
   flex: 1;
   min-width: 0;
   display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 12px;
+}
+/* 指数/贵金属各自成组：组内换行，组与组之间靠标题上的左边线分隔 */
+.kfc-marketGroup {
+  display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
-.kfc-marketRow::-webkit-scrollbar { display: none; }
+.kfc-marketGroupTitle {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 2px 0 9px;
+  border-left: 1px solid var(--dsw-alias-border-l1);
+  font-size: 10.5px;
+  line-height: 26px;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+}
 .kfc-index {
   flex: none;
   display: flex;
@@ -1137,6 +1154,16 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
 }
 .kfc-breadthText .up { color: var(--dsw-alias-state-danger-primary); }
 .kfc-breadthText .down { color: var(--dsw-alias-state-success-primary); }
+
+.kfc-metalsNote {
+  padding: 11px 13px;
+  border: 1px dashed var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11.5px;
+  line-height: 18px;
+  background: var(--dsw-alias-bg-layer-1);
+}
 
 /* AI 解读 -------------------------------------------------------------- */
 .kfc-insight {
@@ -1473,6 +1500,7 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
 .kfc-infoGrid > :only-child { grid-column: 1 / -1; max-height: 320px; }
 
 @container kfc (max-width: 900px) {
+  .kfc-breadth { width: 100%; }
   .kfc-infoGrid {
     grid-template-columns: minmax(0, 1fr);
     max-height: none;

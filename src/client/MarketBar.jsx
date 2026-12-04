@@ -1,7 +1,8 @@
 /**
  * 大盘概览条。
  *
- * 一行放 8 个主要指数，每个是一个可点的小块：点它就切到「用指数当标的」看 K 线/预测。
+ * 一行放 8 个主要指数 + 4 个贵金属，每个都是同一个可点小块：点它就切到
+ * 「用它当标的」看 K 线，指数还能继续跑预测（贵金属只看行情）。
  * 右侧显示涨跌家数（市场宽度），用红绿比例条直观看出今天是普涨还是普跌。
  * 数据 20 秒轮询，和个股行情同一节奏。
  */
@@ -12,6 +13,12 @@ const h = React.createElement
 function fmtIndex(value) {
   if (!Number.isFinite(value)) return '—'
   return value >= 10000 ? value.toFixed(0) : value.toFixed(2)
+}
+
+function fmtMetal(item) {
+  if (!Number.isFinite(item.price)) return '—'
+  const digits = Number.isInteger(item.digits) ? item.digits : 2
+  return item.price.toFixed(digits)
 }
 
 /** 涨跌家数比例条：红涨 / 绿跌 / 灰平。 */
@@ -28,8 +35,9 @@ function BreadthBar({ up, down, flat, t }) {
       h('span', { className: 'down' }, `${t('breadthDown')} ${down}`)))
 }
 
-export function MarketBar({ data, loading, activeCode, onPick, t }) {
+export function MarketBar({ data, metals, loading, activeCode, onPick, t }) {
   const indices = data?.indices ?? []
+  const metalItems = (metals?.items ?? []).filter((item) => item.price !== null && item.price !== undefined)
   // 滚动到 header 之下时给吸顶条加分隔线
   const ref = React.useRef(null)
   const [stuck, setStuck] = React.useState(false)
@@ -61,23 +69,46 @@ export function MarketBar({ data, loading, activeCode, onPick, t }) {
 
   return h('section', { className: `kfc-market ${stuck ? 'stuck' : ''}`, ref },
     h('div', { className: 'kfc-marketRow' },
-      indices.map((item) => {
-        const up = (item.changePercent ?? 0) >= 0
-        const active = item.code === activeCode
-        const chg = Number.isFinite(item.changePercent)
-          ? `${up ? '+' : ''}${item.changePercent.toFixed(2)}%`
-          : '—'
-        return h('button', {
-          key: item.code,
-          type: 'button',
-          className: `kfc-index ${active ? 'active' : ''} ${up ? 'up' : 'down'}`,
-          title: `${item.name} · ${t('indexHint')}`,
-          onClick: () => onPick(item),
-        },
-        h('span', { className: 'kfc-indexName' }, item.short ?? item.name),
-        h('span', { className: 'kfc-indexPrice' }, fmtIndex(item.price)),
-        h('span', { className: 'kfc-indexChg' }, chg))
-      }),
+      // 指数一组、贵金属一组，各自内部换行；两组之间用组标题分隔
+      h('div', { className: 'kfc-marketGroup' },
+        indices.map((item) => {
+          const up = (item.changePercent ?? 0) >= 0
+          const active = item.code === activeCode
+          const chg = Number.isFinite(item.changePercent)
+            ? `${up ? '+' : ''}${item.changePercent.toFixed(2)}%`
+            : '—'
+          return h('button', {
+            key: item.code,
+            type: 'button',
+            className: `kfc-index ${active ? 'active' : ''} ${up ? 'up' : 'down'}`,
+            title: `${item.name} · ${t('indexHint')}`,
+            onClick: () => onPick(item),
+          },
+          h('span', { className: 'kfc-indexName' }, item.short ?? item.name),
+          h('span', { className: 'kfc-indexPrice' }, fmtIndex(item.price)),
+          h('span', { className: 'kfc-indexChg' }, chg))
+        })),
+      metalItems.length > 0
+        ? h('div', { className: 'kfc-marketGroup' },
+          h('span', { className: 'kfc-marketGroupTitle' }, t('metalsGroup')),
+          metalItems.map((item) => {
+            const up = (item.changePercent ?? 0) >= 0
+            const active = item.code === activeCode
+            const chg = Number.isFinite(item.changePercent)
+              ? `${up ? '+' : ''}${item.changePercent.toFixed(2)}%`
+              : '—'
+            return h('button', {
+              key: item.code,
+              type: 'button',
+              className: `kfc-index kfc-indexMetal ${active ? 'active' : ''} ${up ? 'up' : 'down'}`,
+              title: `${item.name} ${item.unit ?? ''} · ${t('metalsHint')}`,
+              onClick: () => onPick({ code: item.code, name: item.name, metal: true }),
+            },
+            h('span', { className: 'kfc-indexName' }, item.short ?? item.name),
+            h('span', { className: 'kfc-indexPrice' }, fmtMetal(item)),
+            h('span', { className: 'kfc-indexChg' }, chg))
+          }))
+        : null,
       loading && indices.length === 0
         ? h('span', { className: 'kfc-marketLoading' }, t('loadingShort'))
         : null),

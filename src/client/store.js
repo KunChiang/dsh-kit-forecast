@@ -79,3 +79,18 @@ export function inTradingSession(date = new Date()) {
   const minutes = bj.getHours() * 60 + bj.getMinutes()
   return (minutes >= 570 && minutes <= 690) || (minutes >= 780 && minutes <= 900)
 }
+/** 贵金属代码（XAU/XAG/AU0/AG0）：只走行情与 K 线，不进入预测/新闻链路。 */
+const METAL_CODES = new Set(['XAU', 'XAG', 'AU0', 'AG0'])
+
+export function isMetalCode(code) {
+  const key = String(code ?? '').trim().toUpperCase().replace(/^(HF_|NF_)/, '')
+  return METAL_CODES.has(key)
+}
+
+/** 外盘现货（伦敦金/银）只有日线：国内的分钟接口不认 XAU/XAG。 */
+const METAL_DAY_ONLY = new Set(['XAU', 'XAG'])
+
+export function isMetalDayOnly(code) {
+  const key = String(code ?? '').trim().toUpperCase().replace(/^(HF_|NF_)/, '')
+  return METAL_DAY_ONLY.has(key)
+}

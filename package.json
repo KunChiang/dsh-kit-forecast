@@ -1,6 +1,6 @@
 {
   "name": "dsh-kit-forecast",
-  "version": "1.7.6",
+  "version": "1.8.2",
   "description": "KiT A 股走势预测：接入 KiT 扩散 Transformer 基座模型，对任意 A 股做多周期实时概率预测（1m/5m/15m/30m/1h/2h/1d）。",
   "type": "module",
   "main": "lib/index.js",
@@ -44,6 +44,15 @@
     "kit"
   ],
   "license": "AGPL-3.0",
+  "author": "jiangkun11 <ichiangkun@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/KunChiang/dsh-kit-forecast.git"
+  },
+  "homepage": "https://github.com/KunChiang/dsh-kit-forecast#readme",
+  "bugs": {
+    "url": "https://github.com/KunChiang/dsh-kit-forecast/issues"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"
@@ -60,7 +69,8 @@
     "test": "node --test \"test/*.test.mjs\"",
     "check": "node scripts/host-selftest.mjs",
     "preview": "node scripts/ui-preview.mjs",
-    "model": "node scripts/fetch-model.mjs"
+    "model": "node scripts/fetch-model.mjs",
+    "prepack": "node scripts/clean-pycache.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",
@@ -68,6 +78,7 @@
     "react-dom": "^18.3.1"
   },
   "engines": {
-    "node": ">=22.19.0"
+    "node": ">=22.19.0",
+    "dsh": ">=0.2.1-rc.5"
   }
 }

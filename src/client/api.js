@@ -50,6 +50,11 @@ export function fetchMarket() {
   return postJson('/market', {})
 }
 
+/** 贵金属行情：伦敦金/银现货 + 沪金/沪银主连。 */
+export function fetchMetals() {
+  return postJson('/metals', {})
+}
+
 /** 公告 + 新闻。任何一路失败都不影响另一路。 */
 export function fetchNews(code, notices = 10, news = 10, { force = false } = {}) {
   return postJson('/news', { code, notices, news, force })

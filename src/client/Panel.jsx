@@ -606,11 +606,9 @@ export function KitForecastPanel({ ctx }) {
       setPhase('error')
       return
     }
-    // 贵金属的价格尺度不在模型训练分布里，明确拒绝而不是给一串看似专业的胡话
-    if (isMetalCode(target)) {
-      setNotice(t('metalsNote'))
-      return
-    }
+    // 贵金属的价格尺度不在模型训练分布里，明确拒绝而不是给一串看似专业的胡话。
+    // 说明文字只在 infoGrid 处出现一次，这里静默返回，避免重复提示
+    if (isMetalCode(target)) return
     if (status && status.ready === false) {
       setError(t('needSetup'))
       setPhase('error')
@@ -1349,14 +1347,12 @@ export function KitForecastPanel({ ctx }) {
               showVolume={!metalActive || (chartData?.history ?? []).some((bar) => (bar.v ?? 0) > 0)}
               defaultBars={metalActive ? (metalDayOnly ? 90 : 180) : null}
             />
-            {isPreview ? (
+            {isPreview && !metalActive ? (
               <div className="kfc-previewBar">
-                <span>{metalActive ? t('metalsNote') : t('previewOnly')}</span>
-                {metalActive ? null : (
-                  <button type="button" className="kfc-primary" onClick={() => run()}>
-                    {t('runForecast')}
-                  </button>
-                )}
+                <span>{t('previewOnly')}</span>
+                <button type="button" className="kfc-primary" onClick={() => run()}>
+                  {t('runForecast')}
+                </button>
               </div>
             ) : null}
             {!isPreview && comparePast && overlays && overlays.some((item) => item.verify) ? (

@@ -1,8 +1,12 @@
 /**
- * AI 解读面板。
+ * AI 解读 + 融合研判面板。
  *
- * 把大盘、当前个股行情、预测分布、公告新闻一起交给 DSH 已配置的模型，
- * 流式输出一段解读。默认收起，点「解读」才请求（不浪费 token）。
+ * - 解读：把大盘、当前个股行情、预测分布、公告新闻、资金面与市场快讯交给 DSH 已配置的模型，
+ *   流式输出一段解读。默认收起，点「解读」才请求（不浪费 token）。
+ * - 融合研判：按一次预测就自动做（可在设置里关掉）。模型基于 KiT 概率分布与
+ *   大盘 / 技术面 / 资金面 / 消息面的证据给出末端收益研判，服务端再做确定性融合：
+ *   权重 = 0.5 × 模型信心，结果夹在 KiT 的 q05~q95 之间，分布宽度保持不变。
+ *   图上是一条橙色虚线，仅作参考。
  */
 import React from 'react'
 import { Markdown } from './Markdown.jsx'
@@ -11,10 +15,13 @@ const h = React.createElement
 
 export function InsightPanel({
   state, text, model, error, onRun, onStop, onClear, t,
-  refine, onRefine, canRefine,
+  fusion, onFuse, canFuse,
 }) {
   const running = state === 'running'
   const hasText = text !== ''
+  const fusing = fusion?.state === 'running'
+  const fused = fusion?.state === 'done'
+  const pct = (value) => `${(value * 100).toFixed(2)}%`
 
   return h('div', { className: `kfc-insight ${running ? 'running' : ''}` },
     h('div', { className: 'kfc-insightBar' },
@@ -31,41 +38,55 @@ export function InsightPanel({
       hasText && !running
         ? h('button', { type: 'button', className: 'kfc-ghost', onClick: onClear }, t('insightClear'))
         : null,
-      canRefine
+      canFuse
         ? h('button', {
           type: 'button',
-          className: refine?.state === 'done' ? 'kfc-ghost' : 'kfc-primary',
-          disabled: refine?.state === 'running',
-          title: t('refineHint'),
-          onClick: onRefine,
-        }, refine?.state === 'running' ? t('refining') : (refine?.state === 'done' ? t('refineRedo') : t('refineRun')))
+          className: fused ? 'kfc-ghost' : 'kfc-primary',
+          disabled: fusing,
+          title: t('fusionHint'),
+          onClick: onFuse,
+        }, fusing ? t('fusionRunning') : (fused ? t('fusionRedo') : t('fusionRun')))
         : null),
 
-    // 修正结果
-    refine?.state === 'error'
-      ? h('div', { className: 'kfc-insightError' }, refine.error)
+    // 融合研判：KiT 先验 + 大模型研判（大盘 / 技术面 / 资金面 / 消息面）→ 确定性融合
+    fusion?.state === 'error'
+      ? h('div', { className: 'kfc-insightError' }, fusion.error)
       : null,
-    refine?.state === 'done'
-      ? h('div', { className: 'kfc-refineBox' },
+    fusing
+      ? h('div', { className: 'kfc-refineBox kfc-fusionBox' },
+        h('div', { className: 'kfc-fusionWorking' }, t('fusionWorking')))
+      : null,
+    fused
+      ? h('div', { className: 'kfc-refineBox kfc-fusionBox' },
         h('div', { className: 'kfc-refineHead' },
-          h('span', { className: 'kfc-refineLabel' }, t('refineTitle')),
-          Number.isFinite(refine.originalRet) && Number.isFinite(refine.ret)
-            ? h('span', { className: 'kfc-refineDelta' },
-              `${(refine.originalRet * 100).toFixed(2)}% → `,
-              h('b', null, `${(refine.ret * 100).toFixed(2)}%`))
+          h('span', { className: 'kfc-refineLabel' }, t('fusionTitle')),
+          Number.isFinite(fusion.kitRet) && Number.isFinite(fusion.ret)
+            ? h('span', { className: 'kfc-refineDelta' }, `${pct(fusion.kitRet)} → `, h('b', null, pct(fusion.ret)))
+            : (Number.isFinite(fusion.ret)
+              ? h('span', { className: 'kfc-refineDelta' }, h('b', null, pct(fusion.ret)))
+              : null),
+          Number.isFinite(fusion.confidence)
+            ? h('span', { className: 'kfc-refineConf', title: t('fusionWeightHint') },
+              `${t('fusionWeight')} ${Math.round((fusion.weight ?? 0) * 100)}% · ${t('fusionConfidence')} ${Math.round(fusion.confidence * 100)}%`)
             : null,
-          Number.isFinite(refine.confidence)
-            ? h('span', { className: 'kfc-refineConf' }, `${t('refineConfidence')} ${Math.round(refine.confidence * 100)}%`)
-            : null,
-          refine.model ? h('span', { className: 'kfc-insightModel' }, refine.model) : null),
-        refine.reasons?.length
-          ? h('ul', { className: 'kfc-refineReasons' },
-            refine.reasons.map((reason, index) => h('li', { key: index }, reason)))
+          fusion.model ? h('span', { className: 'kfc-insightModel' }, fusion.model) : null),
+        fusion.summary
+          ? h('div', { className: 'kfc-fusionSummary' }, fusion.summary)
+          : null,
+        fusion.drivers?.length
+          ? h('ul', { className: 'kfc-fusionDrivers' },
+            fusion.drivers.map((driver, index) => h('li', { key: index, className: 'kfc-fusionDriver' },
+              h('span', { className: 'kfc-chip' }, driver.dim),
+              driver.view ? h('span', { className: 'kfc-fusionView' }, driver.view) : null,
+              h('span', { className: 'kfc-fusionText' }, driver.text))))
+          : null,
+        fusion.risks?.length
+          ? h('div', { className: 'kfc-fusionRisks' }, `${t('fusionRisks')}${fusion.risks.join('；')}`)
           : null,
         h('div', { className: 'kfc-refineNote' },
-          refine.outOfBand
-            ? `${t('refineClamped')}${Number.isFinite(refine.rawRet) ? `（原始 ${(refine.rawRet * 100).toFixed(2)}%）` : ''}`
-            : t('refineNote')))
+          fusion.outOfBand
+            ? `${t('fusionClamped')}${Number.isFinite(fusion.rawRet) ? `（原始 ${pct(fusion.rawRet)}）` : ''}`
+            : t('fusionNote')))
       : null,
 
     error

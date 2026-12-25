@@ -1286,6 +1286,81 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
   color: var(--dsw-alias-label-secondary);
 }
 
+/* 融合研判 ------------------------------------------------------------- */
+.kfc-fusionWorking {
+  font-size: 11.5px;
+  color: var(--dsw-alias-label-secondary);
+  animation: kfc-pulse 1.4s ease-in-out infinite;
+}
+@keyframes kfc-pulse { 50% { opacity: 0.55 } }
+.kfc-fusionSummary {
+  margin-top: 7px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-primary);
+}
+.kfc-fusionDrivers {
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.kfc-fusionDriver {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--dsw-alias-label-primary);
+}
+.kfc-fusionDriver .kfc-chip {
+  flex: none;
+  color: var(--dsw-alias-label-secondary);
+}
+.kfc-fusionView {
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  color: #f59e0b;
+}
+.kfc-fusionView.bear { color: var(--dsw-alias-state-success-primary); }
+.kfc-fusionView.bull { color: var(--dsw-alias-state-danger-primary); }
+.kfc-fusionText { flex: 1 1 180px; min-width: 0; }
+.kfc-fusionRisks {
+  margin-top: 7px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+/* 设置里的开关 --------------------------------------------------------- */
+.kfc-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 3px 10px 3px 3px;
+  border-radius: 999px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.kfc-switchKnob {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--dsw-alias-label-secondary);
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+.kfc-switch.on { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 55%, transparent); }
+.kfc-switch.on .kfc-switchKnob { background: var(--dsw-alias-brand-primary); transform: translateX(2px); }
+.kfc-switchText { font-variant-numeric: tabular-nums; }
+
 /* 大盘吸顶 ------------------------------------------------------------- */
 .kfc-marketSticky {
   position: sticky;

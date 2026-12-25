@@ -1,5 +1,5 @@
 import React from 'react'
-import { fetchBars, fetchHistory, fetchMarket, fetchMetals, fetchModels, fetchNews, fetchState, fetchStatus, fetchTick, forgetStock, patchState, refineForecast, runForecast, runInsight, runSetup, searchStocks } from './api.js'
+import { fetchBars, fetchHistory, fetchMarket, fetchMetals, fetchModels, fetchNews, fetchState, fetchStatus, fetchTick, forgetStock, fusionForecast, patchState, runForecast, runInsight, runSetup, searchStocks } from './api.js'
 import { ForecastChart } from './Chart.jsx'
 import { ProgressOverlay } from './ProgressOverlay.jsx'
 import { InsightPanel } from './InsightPanel.jsx'
@@ -170,8 +170,10 @@ export function KitForecastPanel({ ctx }) {
   const [modelsLoading, setModelsLoading] = React.useState(false)
   const [modelsError, setModelsError] = React.useState(null)
   const [modelChoice, setModelChoice] = React.useState(null) // { provider, model } | null
-  // AI 修正预测
-  const [refine, setRefine] = React.useState({ state: 'idle', path: null, ret: null, originalRet: null, confidence: null, reasons: [], model: '', error: null })
+  // AI 融合预测：KiT 概率分布 + 大模型对大盘 / 技术面 / 资金面 / 消息面的研判
+  const [fusion, setFusion] = React.useState({ state: 'idle', path: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: null })
+  // 预测完成后自动让大模型融合研判（可在设置里关掉）
+  const [autoFuse, setAutoFuse] = React.useState(true)
   // 心跳看到的最新已收盘 bar：与 result.asOf 比对，判断上次预测是否已过期
   const [latestBar, setLatestBar] = React.useState(null)
   const lastRunAnchorRef = React.useRef(null)
@@ -182,6 +184,9 @@ export function KitForecastPanel({ ctx }) {
   const resultRef = React.useRef(null)
   const loadPreviewRef = React.useRef(null)
   const autoRefreshRef = React.useRef(false)
+  const autoFuseRef = React.useRef(true)
+  const runFusionRef = React.useRef(null)
+  const fusionSeqRef = React.useRef(0)
   const activeCodeRef = React.useRef(null)
   const startedRef = React.useRef(0)
   const saveTimerRef = React.useRef(null)
@@ -199,6 +204,7 @@ export function KitForecastPanel({ ctx }) {
   runningRef.current = running
   resultRef.current = result
   autoRefreshRef.current = autoRefresh
+  autoFuseRef.current = autoFuse
 
   // 「这份预测结果是不是当前这一只、这个周期」——多处 effect 与渲染都依赖它，
   // 必须声明在所有 effect 之前（const 在模块/函数体里是 TDZ，用时未初始化会直接报错）。
@@ -365,37 +371,48 @@ export function KitForecastPanel({ ctx }) {
     }
   }, [scale, market, news, overlays, modelChoice])
 
-  /** 让模型修正这次预测（只调一次，非流式）。 */
-  const runRefine = React.useCallback(async () => {
-    const forecast = resultRef.current
-    if (!forecast) return
-    setRefine({ state: 'running', path: null, ret: null, originalRet: null, confidence: null, reasons: [], model: '', error: null })
+  /**
+   * 让大模型结合大盘 / 资金面 / 消息面研判，再与 KiT 分布做确定性融合（非流式）。
+   * 行情、新闻、资金流都由 Host 现取，前端只传本次预测结果与所选模型。
+   * forecastArg：刚算出来的结果直接传；手动重跑时读 resultRef。
+   */
+  const runFusion = React.useCallback(async (forecastArg) => {
+    const forecast = forecastArg ?? resultRef.current
+    if (!forecast?.stats || isMetalCode(forecast.code ?? '')) return
+    const seq = fusionSeqRef.current + 1
+    fusionSeqRef.current = seq
+    setFusion({ state: 'running', path: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: null })
     try {
-      const data = await refineForecast({
-        code: forecast.code,
-        market,
-        stock: liveQuote ?? null,
-        forecast,
-        news,
-        overlays,
-        model: modelChoice,
-      })
-      setRefine({
+      const data = await fusionForecast({ code: forecast.code, forecast, model: modelChoice })
+      if (fusionSeqRef.current !== seq) return
+      setFusion({
         state: 'done',
         path: data.path ?? null,
-        ret: data.clampedRet ?? data.ret ?? null,
-        rawRet: data.ret ?? null,
-        originalRet: data.originalRet ?? null,
+        ret: data.ret ?? null,
+        kitRet: data.kitRet ?? null,
+        weight: data.weight ?? null,
         confidence: data.confidence ?? null,
-        reasons: data.reasons ?? [],
-        model: data.modelName ?? data.model ?? '',
+        drivers: data.drivers ?? [],
+        risks: data.risks ?? [],
+        summary: data.summary ?? '',
+        rawRet: data.rawRet ?? null,
         outOfBand: data.outOfBand === true,
+        model: data.modelName ?? data.model ?? '',
         error: null,
       })
     } catch (err) {
-      setRefine({ state: 'error', path: null, ret: null, originalRet: null, confidence: null, reasons: [], model: '', error: err.message })
+      if (fusionSeqRef.current !== seq) return
+      setFusion({ state: 'error', path: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: err.message })
     }
-  }, [market, liveQuote, news, overlays, modelChoice])
+  }, [modelChoice])
+
+  // 预测流里拿到结果时立即触发（那时 resultRef 还没更新），所以经 ref 调用
+  runFusionRef.current = runFusion
+
+  const resetFusion = React.useCallback(() => {
+    fusionSeqRef.current += 1
+    setFusion({ state: 'idle', path: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: null })
+  }, [])
 
   const loadModels = React.useCallback(async () => {
     setModelsLoading(true)
@@ -494,6 +511,7 @@ export function KitForecastPanel({ ctx }) {
         if (QUALITY.some((item) => item.key === prefs.quality)) setQuality(prefs.quality)
         if (typeof prefs.applyLimit === 'boolean') setApplyLimit(prefs.applyLimit)
         if (typeof prefs.autoRefresh === 'boolean') setAutoRefresh(prefs.autoRefresh)
+        if (typeof prefs.autoFuse === 'boolean') setAutoFuse(prefs.autoFuse)
         if (typeof prefs.comparePast === 'boolean') setComparePast(prefs.comparePast)
         if (typeof prefs.incremental === 'boolean') setIncremental(prefs.incremental)
         if (prefs.model && typeof prefs.model === 'object'
@@ -658,6 +676,8 @@ export function KitForecastPanel({ ctx }) {
             setOverlays(Array.isArray(event.data.overlays) ? event.data.overlays : [])
             setResultAt(Date.now())
             setStage('')
+            // 预测一出来就做融合研判（经 ref 传入，此刻 resultRef 还是旧值）
+            if (autoFuseRef.current) runFusionRef.current(event.data)
           } else if (event.t === 'fail') {
             failed = true
             if (keepChart) {
@@ -825,8 +845,8 @@ export function KitForecastPanel({ ctx }) {
   // 周期/参数变化时记住偏好
   React.useEffect(() => {
     if (!hydrated) return
-    persist({ prefs: { scale, quality, applyLimit, autoRefresh, comparePast, incremental } })
-  }, [hydrated, scale, quality, applyLimit, autoRefresh, comparePast, incremental, persist])
+    persist({ prefs: { scale, quality, applyLimit, autoRefresh, comparePast, incremental, autoFuse } })
+  }, [hydrated, scale, quality, applyLimit, autoRefresh, comparePast, incremental, autoFuse, persist])
 
   // 外盘贵金属只有日线：选中它时把周期收敛到 1d，工具栏不再显示无意义的分钟档
   React.useEffect(() => {
@@ -848,7 +868,7 @@ export function KitForecastPanel({ ctx }) {
     // 换了股票：旧预测属于另一只股票，必须清掉，否则图表还停在上一只
     if (result && (result.code !== item.code || result.scale !== valid)) {
       setResult(null)
-      setRefine({ state: 'idle', path: null, ret: null, originalRet: null, confidence: null, reasons: [], model: '', error: null })
+      resetFusion()
       setOverlays([])
       setPhase('idle')
       setError(null)
@@ -1122,7 +1142,7 @@ export function KitForecastPanel({ ctx }) {
               setOverlays([])
               setPreviewBars(null)
               setPhase('idle')
-              setRefine({ state: 'idle', path: null, ret: null, originalRet: null, confidence: null, reasons: [], model: '', error: null })
+              resetFusion()
               loadPreview(code, next)
             }
           }}
@@ -1343,7 +1363,7 @@ export function KitForecastPanel({ ctx }) {
               livePrice={Number.isFinite(quote?.price) ? quote.price : null}
               liveCandle={liveCandle}
               realizedBars={realizedBars}
-              refined={refine.path}
+              refined={fusion.path}
               showVolume={!metalActive || (chartData?.history ?? []).some((bar) => (bar.v ?? 0) > 0)}
               defaultBars={metalActive ? (metalDayOnly ? 90 : 180) : null}
             />
@@ -1453,9 +1473,9 @@ export function KitForecastPanel({ ctx }) {
             onRun={runInsightNow}
             onStop={() => insightAbortRef.current?.abort()}
             onClear={() => setInsight({ state: 'idle', text: '', model: '', error: null })}
-            refine={refine}
-            onRefine={runRefine}
-            canRefine={Boolean(result)}
+            fusion={fusion}
+            onFuse={() => runFusion()}
+            canFuse={Boolean(result) && !metalActive}
             t={t}
           />
 
@@ -1487,6 +1507,8 @@ export function KitForecastPanel({ ctx }) {
         selected={modelChoice}
         onSelect={chooseModel}
         onRefresh={loadModels}
+        autoFuse={autoFuse}
+        onToggleAutoFuse={() => setAutoFuse((value) => !value)}
         t={t}
       />
     </div>

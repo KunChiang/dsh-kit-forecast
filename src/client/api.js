@@ -147,6 +147,14 @@ export function refineForecast(payload) {
   return postJson('/refine', payload)
 }
 
+/**
+ * AI 融合预测：KiT 概率分布 + 模型基于大盘 / 技术面 / 资金面 / 消息面的研判，
+ * 服务端做确定性融合后返回融合路径、分布与依据。非流式。
+ */
+export function fusionForecast(payload) {
+  return postJson('/fusion', payload)
+}
+
 export function runForecast(payload, options) {
   return consume('/forecast', payload, options)
 }

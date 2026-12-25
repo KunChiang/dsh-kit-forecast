@@ -57,8 +57,10 @@ test('表格需要表头分隔行才识别，避免误判普通竖线文本', ()
 test('涨跌幅在 Markdown 内上色（A 股习惯：红涨绿跌）', () => {
   assert.match(md, /kfc-mdUp/)
   assert.match(md, /kfc-mdDown/)
-  assert.match(style, /\.kfc-mdUp \{ color: var\(--dsw-alias-state-danger-primary\)/)
+  // DSH 主题没有 --dsw-alias-state-danger-primary 令牌，红涨用插件自己的固定红色
+  assert.match(style, /\.kfc-mdUp \{ color: #e04a4a/)
   assert.match(style, /\.kfc-mdDown \{ color: var\(--dsw-alias-state-success-primary\)/)
+  assert.equal(style.includes('--dsw-alias-state-danger-primary'), false, '不能引用 DSH 主题里不存在的令牌')
 })
 
 test('渲染器是零依赖的（不引入 remark/marked 之类）', () => {

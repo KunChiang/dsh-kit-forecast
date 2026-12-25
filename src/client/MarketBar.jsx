@@ -1,10 +1,11 @@
 /**
  * 大盘概览条。
  *
- * 一行放 8 个主要指数 + 4 个贵金属，每个都是同一个可点小块：点它就切到
+ * 顶部固定一栏：8 个主要指数 + 4 个贵金属，每个都是同一个可点小块：点它就切到
  * 「用它当标的」看 K 线，指数还能继续跑预测（贵金属只看行情）。
- * 右侧显示涨跌家数（市场宽度），用红绿比例条直观看出今天是普涨还是普跌。
- * 数据 20 秒轮询，和个股行情同一节奏。
+ * 展开态在一行内排下全部指数 + 贵金属 + 涨跌家数；容器比内容窄时这一行横向滚动，
+ * 不再换到第二行。折叠态只保留「名称 + 涨跌%」的紧凑小块（同一行、不换行），
+ * 把高度压到最小；右侧的箭头按钮负责切换，状态会被记住。数据 20 秒轮询。
  */
 import React from 'react'
 
@@ -21,6 +22,11 @@ function fmtMetal(item) {
   return item.price.toFixed(digits)
 }
 
+function chgStr(changePercent) {
+  if (!Number.isFinite(changePercent)) return '—'
+  return `${changePercent >= 0 ? '+' : ''}${changePercent.toFixed(2)}%`
+}
+
 /** 涨跌家数比例条：红涨 / 绿跌 / 灰平。 */
 function BreadthBar({ up, down, flat, t }) {
   const total = Math.max(1, up + down + flat)
@@ -35,9 +41,50 @@ function BreadthBar({ up, down, flat, t }) {
       h('span', { className: 'down' }, `${t('breadthDown')} ${down}`)))
 }
 
-export function MarketBar({ data, metals, loading, activeCode, onPick, t }) {
-  const indices = data?.indices ?? []
-  const metalItems = (metals?.items ?? []).filter((item) => item.price !== null && item.price !== undefined)
+/** 展开态的指数 / 贵金属块：名称、点位、涨跌%。 */
+function Tile({ item, active, onPick, t }) {
+  const up = (item.changePercent ?? 0) >= 0
+  const metal = Boolean(item.metal)
+  return h('button', {
+    type: 'button',
+    className: `kfc-index ${metal ? 'kfc-indexMetal' : ''} ${active ? 'active' : ''} ${up ? 'up' : 'down'}`,
+    title: metal
+      ? `${item.name} ${item.unit ?? ''} · ${t('metalsHint')}`
+      : `${item.name} · ${t('indexHint')}`,
+    onClick: () => onPick(metal ? { code: item.code, name: item.name, metal: true } : item),
+  },
+  h('span', { className: 'kfc-indexName' }, item.short ?? item.name),
+  h('span', { className: 'kfc-indexPrice' }, metal ? fmtMetal(item) : fmtIndex(item.price)),
+  h('span', { className: 'kfc-indexChg' }, chgStr(item.changePercent)))
+}
+
+/** 折叠态的紧凑块：只留名称与涨跌%，完整点位放进 title 悬浮提示。 */
+function Chip({ item, active, onPick, t }) {
+  const up = (item.changePercent ?? 0) >= 0
+  const metal = Boolean(item.metal)
+  const price = metal ? fmtMetal(item) : fmtIndex(item.price)
+  return h('button', {
+    type: 'button',
+    className: `kfc-mchip ${active ? 'active' : ''} ${up ? 'up' : 'down'}`,
+    title: `${item.name} ${price} ${chgStr(item.changePercent)} · ${metal ? t('metalsHint') : t('indexHint')}`,
+    onClick: () => onPick(metal ? { code: item.code, name: item.name, metal: true } : item),
+  },
+  h('span', { className: 'kfc-mchipName' }, item.short ?? item.name),
+  h('span', { className: 'kfc-mchipChg' }, chgStr(item.changePercent)))
+}
+
+function Chevron() {
+  return h('svg', { width: 12, height: 12, viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': 'true' },
+    h('path', { d: 'M6 9l6 6 6-6', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' }))
+}
+
+export function MarketBar({ data, metals, loading, activeCode, onPick, t, collapsed = false, onToggle }) {
+  const indices = (data?.indices ?? []).map((item) => ({ ...item, metal: false }))
+  const metalItems = (metals?.items ?? [])
+    .filter((item) => item.price !== null && item.price !== undefined)
+    .map((item) => ({ ...item, metal: true }))
+  const items = [...indices, ...metalItems]
+
   // 滚动到 header 之下时给吸顶条加分隔线
   const ref = React.useRef(null)
   const [stuck, setStuck] = React.useState(false)
@@ -67,52 +114,50 @@ export function MarketBar({ data, metals, loading, activeCode, onPick, t }) {
     }
   }, [])
 
-  return h('section', { className: `kfc-market ${stuck ? 'stuck' : ''}`, ref },
+  return h('section', { className: `kfc-market ${stuck ? 'stuck' : ''} ${collapsed ? 'isCollapsed' : ''}`, ref },
     h('div', { className: 'kfc-marketRow' },
-      // 指数一组、贵金属一组，各自内部换行；两组之间用组标题分隔
-      h('div', { className: 'kfc-marketGroup' },
-        indices.map((item) => {
-          const up = (item.changePercent ?? 0) >= 0
-          const active = item.code === activeCode
-          const chg = Number.isFinite(item.changePercent)
-            ? `${up ? '+' : ''}${item.changePercent.toFixed(2)}%`
-            : '—'
-          return h('button', {
+      collapsed
+        ? h('div', { className: 'kfc-marketCompact', id: 'kfc-market-list' },
+          items.map((item) => h(Chip, {
             key: item.code,
-            type: 'button',
-            className: `kfc-index ${active ? 'active' : ''} ${up ? 'up' : 'down'}`,
-            title: `${item.name} · ${t('indexHint')}`,
-            onClick: () => onPick(item),
-          },
-          h('span', { className: 'kfc-indexName' }, item.short ?? item.name),
-          h('span', { className: 'kfc-indexPrice' }, fmtIndex(item.price)),
-          h('span', { className: 'kfc-indexChg' }, chg))
-        })),
-      metalItems.length > 0
-        ? h('div', { className: 'kfc-marketGroup' },
-          h('span', { className: 'kfc-marketGroupTitle' }, t('metalsGroup')),
-          metalItems.map((item) => {
-            const up = (item.changePercent ?? 0) >= 0
-            const active = item.code === activeCode
-            const chg = Number.isFinite(item.changePercent)
-              ? `${up ? '+' : ''}${item.changePercent.toFixed(2)}%`
-              : '—'
-            return h('button', {
+            item,
+            active: item.code === activeCode,
+            onPick,
+            t,
+          })))
+        : h('div', { className: 'kfc-marketScroll', id: 'kfc-market-list' },
+          h('div', { className: 'kfc-marketGroup' },
+            indices.map((item) => h(Tile, {
               key: item.code,
-              type: 'button',
-              className: `kfc-index kfc-indexMetal ${active ? 'active' : ''} ${up ? 'up' : 'down'}`,
-              title: `${item.name} ${item.unit ?? ''} · ${t('metalsHint')}`,
-              onClick: () => onPick({ code: item.code, name: item.name, metal: true }),
-            },
-            h('span', { className: 'kfc-indexName' }, item.short ?? item.name),
-            h('span', { className: 'kfc-indexPrice' }, fmtMetal(item)),
-            h('span', { className: 'kfc-indexChg' }, chg))
-          }))
-        : null,
+              item,
+              active: item.code === activeCode,
+              onPick,
+              t,
+            }))),
+          metalItems.length > 0
+            ? h('div', { className: 'kfc-marketGroup' },
+              h('span', { className: 'kfc-marketGroupTitle' }, t('metalsGroup')),
+              metalItems.map((item) => h(Tile, {
+                key: item.code,
+                item,
+                active: item.code === activeCode,
+                onPick,
+                t,
+              })))
+            : null),
       loading && indices.length === 0
         ? h('span', { className: 'kfc-marketLoading' }, t('loadingShort'))
-        : null),
-    data?.breadth
-      ? h(BreadthBar, { ...data.breadth, t })
-      : null)
+        : null,
+      !collapsed && data?.breadth
+        ? h(BreadthBar, { ...data.breadth, t })
+        : null,
+      h('button', {
+        type: 'button',
+        className: 'kfc-marketToggle',
+        'aria-expanded': !collapsed,
+        'aria-controls': 'kfc-market-list',
+        'aria-label': collapsed ? t('marketExpand') : t('marketCollapse'),
+        title: collapsed ? `${t('marketExpand')} · ${t('marketCollapsedHint')}` : t('marketCollapse'),
+        onClick: onToggle,
+      }, h(Chevron))))
 }

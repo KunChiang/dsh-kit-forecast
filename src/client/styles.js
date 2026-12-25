@@ -379,6 +379,10 @@ export const STYLES = `
 }
 
 @container kfc (max-width: 620px) {
+  /* 窄容器下涨跌家数只留两行文字，把宽度让给指数 / 贵金属那一行 */
+  .kfc-breadth { width: auto; }
+  .kfc-breadthBar { display: none; }
+  .kfc-breadthText { flex-direction: column; gap: 0; line-height: 14px; }
   .kfc-toolbar { padding: 10px 14px; }
   .kfc-header { padding: 11px 14px; }
   .kfc-main { padding: 10px 14px 6px; }
@@ -1054,12 +1058,7 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
 /* 大盘概览 ------------------------------------------------------------- */
 .kfc-market {
   flex: none;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 6px 12px;
-  /* 左右内边距抵消第一个/最后一个指数块的内边距，文字与搜索框对齐 */
-  padding: 0 10px 9px;
+  padding: 0 10px 7px;
   /* 吸顶在 header 下方：偏移由脚本按 header 实测高度注入，避免被 header 压住 */
   position: sticky;
   top: var(--kfc-market-top, 0px);
@@ -1073,20 +1072,36 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
   border-bottom-color: var(--dsw-alias-border-l1);
   box-shadow: 0 6px 14px -10px rgba(0, 0, 0, .5);
 }
+/* 一行布局：展开态「指数 + 贵金属 + 涨跌家数 + 折叠按钮」，折叠态「紧凑块 + 按钮」 */
 .kfc-marketRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+/* 展开态：不换行；容器比内容窄时这一行横向滚动 */
+.kfc-marketScroll {
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
   align-items: flex-start;
-  gap: 4px 12px;
+  gap: 10px;
+  padding: 1px 0 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dsw-alias-border-l2) transparent;
 }
-/* 指数/贵金属各自成组：组内换行，组与组之间靠标题上的左边线分隔 */
+.kfc-marketScroll::-webkit-scrollbar { height: 4px; }
+.kfc-marketScroll::-webkit-scrollbar-thumb { background: var(--dsw-alias-border-l2); border-radius: 2px; }
+.kfc-marketScroll::-webkit-scrollbar-track { background: transparent; }
+/* 指数/贵金属各自成组，组内也不再换行；组与组之间靠标题上的左边线分隔 */
 .kfc-marketGroup {
+  flex: none;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: stretch;
-  gap: 4px;
+  gap: 3px;
 }
 .kfc-marketGroupTitle {
   align-self: center;
@@ -1105,7 +1120,7 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
   flex-direction: column;
   align-items: flex-start;
   gap: 1px;
-  padding: 5px 9px;
+  padding: 4px 7px;
   border-radius: 8px;
   border: 1px solid transparent;
   background: transparent;
@@ -1125,7 +1140,7 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
   white-space: nowrap;
 }
 .kfc-indexPrice {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   line-height: 17px;
   font-variant-numeric: tabular-nums;
@@ -1137,18 +1152,90 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
   font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-secondary);
 }
-.kfc-index.up .kfc-indexPrice, .kfc-index.up .kfc-indexChg { color: var(--dsw-alias-state-danger-primary); }
+.kfc-index.up .kfc-indexPrice, .kfc-index.up .kfc-indexChg { color: #e04a4a; }
 .kfc-index.down .kfc-indexPrice, .kfc-index.down .kfc-indexChg { color: var(--dsw-alias-state-success-primary); }
 .kfc-marketLoading {
+  flex: none;
   align-self: center;
   font-size: 11.5px;
   color: var(--dsw-alias-label-secondary);
   padding: 0 8px;
 }
+/* 折叠态：只留「名称 + 涨跌%」的紧凑块，flex 均分整行，永不换行 */
+.kfc-marketCompact {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 1px 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--dsw-alias-border-l2) transparent;
+}
+.kfc-marketCompact::-webkit-scrollbar { height: 3px; }
+.kfc-marketCompact::-webkit-scrollbar-thumb { background: var(--dsw-alias-border-l2); border-radius: 2px; }
+.kfc-mchip {
+  flex: 1 0 52px;
+  min-width: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 4px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.kfc-mchip:hover { background: var(--dsw-alias-bg-layer-1); }
+.kfc-mchip.active {
+  border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 45%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 8%, transparent);
+}
+.kfc-mchipName {
+  max-width: 100%;
+  font-size: 10px;
+  line-height: 13px;
+  color: var(--dsw-alias-label-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kfc-mchipChg {
+  font-size: 10.5px;
+  line-height: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.kfc-mchip.up .kfc-mchipChg { color: #e04a4a; }
+.kfc-mchip.down .kfc-mchipChg { color: var(--dsw-alias-state-success-primary); }
+/* 折叠 / 展开箭头 */
+.kfc-marketToggle {
+  flex: none;
+  align-self: center;
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.kfc-marketToggle:hover { background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary); }
+.kfc-marketToggle svg { transition: transform .18s ease; }
+.kfc-marketToggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 
 .kfc-breadth {
   flex: none;
-  width: 168px;
+  width: 148px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1161,7 +1248,7 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
   background: var(--dsw-alias-bg-layer-2);
 }
 .kfc-breadthBar i { display: block; height: 100%; }
-.kfc-breadthBar .up { background: var(--dsw-alias-state-danger-primary); }
+.kfc-breadthBar .up { background: #e04a4a; }
 .kfc-breadthBar .down { background: var(--dsw-alias-state-success-primary); }
 .kfc-breadthBar .flat { background: var(--dsw-alias-label-secondary); opacity: .4; }
 .kfc-breadthText {
@@ -1171,7 +1258,7 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
   font-variant-numeric: tabular-nums;
   color: var(--dsw-alias-label-secondary);
 }
-.kfc-breadthText .up { color: var(--dsw-alias-state-danger-primary); }
+.kfc-breadthText .up { color: #e04a4a; }
 .kfc-breadthText .down { color: var(--dsw-alias-state-success-primary); }
 
 .kfc-metalsNote {
@@ -1346,7 +1433,7 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
   color: #f59e0b;
 }
 .kfc-fusionView.bear { color: var(--dsw-alias-state-success-primary); }
-.kfc-fusionView.bull { color: var(--dsw-alias-state-danger-primary); }
+.kfc-fusionView.bull { color: #e04a4a; }
 .kfc-fusionText { flex: 1 1 180px; min-width: 0; }
 .kfc-fusionRisks {
   margin-top: 7px;
@@ -1624,7 +1711,7 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
 }
 
 /* 涨跌幅配色（仅 Markdown 内） */
-.kfc-mdUp { color: var(--dsw-alias-state-danger-primary); }
+.kfc-mdUp { color: #e04a4a; }
 .kfc-mdDown { color: var(--dsw-alias-state-success-primary); }
 
 /* 解读 + 消息面 并排 --------------------------------------------------- */
@@ -1644,8 +1731,15 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
 /* 只显示了其中一栏时（未选股票），让它占满整行 */
 .kfc-infoGrid > :only-child { grid-column: 1 / -1; max-height: 320px; }
 
+/* 980 左右的容器宽度：把每格左右留白和涨跌家数栏再收一点，刚好一行放下 12 格 */
+@container kfc (min-width: 621px) and (max-width: 1000px) {
+  .kfc-index { padding: 4px 6px; }
+  .kfc-marketScroll { gap: 8px; }
+  .kfc-breadth { width: 112px; }
+}
+
 @container kfc (max-width: 900px) {
-  .kfc-breadth { width: 100%; }
+  .kfc-breadth { width: 128px; }
   .kfc-infoGrid {
     grid-template-columns: minmax(0, 1fr);
     max-height: none;

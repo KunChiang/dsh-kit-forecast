@@ -159,6 +159,8 @@ export function KitForecastPanel({ ctx }) {
   // 大盘概览（下面的大盘轮询与 AI 解读都会用到，必须声明在使用之前）
   const [market, setMarket] = useLiveState('market', null)
   const [marketLoading, setMarketLoading] = useLiveState('marketLoading', false)
+  // 顶部指数 / 贵金属条：折叠态只显示名称 + 涨跌%（一行紧凑块），状态记进 prefs
+  const [marketCollapsed, setMarketCollapsed] = useLiveState('marketCollapsed', false)
   // 贵金属：伦敦金/银 + 沪金/沪银主连，10 秒轮询
   const [metals, setMetals] = useLiveState('metals', null)
   const [metalsLoading, setMetalsLoading] = useLiveState('metalsLoading', false)
@@ -519,6 +521,7 @@ export function KitForecastPanel({ ctx }) {
         if (typeof prefs.autoRefresh === 'boolean') setAutoRefresh(prefs.autoRefresh)
         if (typeof prefs.comparePast === 'boolean') setComparePast(prefs.comparePast)
         if (typeof prefs.incremental === 'boolean') setIncremental(prefs.incremental)
+        if (typeof prefs.marketCollapsed === 'boolean') setMarketCollapsed(prefs.marketCollapsed)
         if (prefs.model && typeof prefs.model === 'object'
           && typeof prefs.model.provider === 'string' && typeof prefs.model.model === 'string') {
           setModelChoice({ provider: prefs.model.provider, model: prefs.model.model })
@@ -851,12 +854,12 @@ export function KitForecastPanel({ ctx }) {
   const prefsSnapRef = liveRef('prefsSnap', '')
   React.useEffect(() => {
     if (!hydrated) return
-    const prefs = { scale, quality, applyLimit, autoRefresh, comparePast, incremental }
+    const prefs = { scale, quality, applyLimit, autoRefresh, comparePast, incremental, marketCollapsed }
     const snap = JSON.stringify(prefs)
     if (prefsSnapRef.current === snap) return
     prefsSnapRef.current = snap
     persist({ prefs })
-  }, [hydrated, scale, quality, applyLimit, autoRefresh, comparePast, incremental, persist])
+  }, [hydrated, scale, quality, applyLimit, autoRefresh, comparePast, incremental, marketCollapsed, persist])
 
   // 外盘贵金属只有日线：选中它时把周期收敛到 1d，工具栏不再显示无意义的分钟档
   React.useEffect(() => {
@@ -1064,6 +1067,8 @@ export function KitForecastPanel({ ctx }) {
         metals={metals}
         loading={marketLoading}
         activeCode={activeCode}
+        collapsed={marketCollapsed}
+        onToggle={() => setMarketCollapsed((value) => !value)}
         t={t}
         onPick={(item) => {
           // 点指数 = 把它当成标的：加载它的 K 线与预测

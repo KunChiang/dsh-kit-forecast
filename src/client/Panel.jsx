@@ -172,8 +172,6 @@ export function KitForecastPanel({ ctx }) {
   const [modelChoice, setModelChoice] = React.useState(null) // { provider, model } | null
   // AI 融合预测：KiT 概率分布 + 大模型对大盘 / 技术面 / 资金面 / 消息面的研判
   const [fusion, setFusion] = React.useState({ state: 'idle', path: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: null })
-  // 预测完成后自动让大模型融合研判（可在设置里关掉）
-  const [autoFuse, setAutoFuse] = React.useState(true)
   // 心跳看到的最新已收盘 bar：与 result.asOf 比对，判断上次预测是否已过期
   const [latestBar, setLatestBar] = React.useState(null)
   const lastRunAnchorRef = React.useRef(null)
@@ -184,7 +182,6 @@ export function KitForecastPanel({ ctx }) {
   const resultRef = React.useRef(null)
   const loadPreviewRef = React.useRef(null)
   const autoRefreshRef = React.useRef(false)
-  const autoFuseRef = React.useRef(true)
   const runFusionRef = React.useRef(null)
   const fusionSeqRef = React.useRef(0)
   const activeCodeRef = React.useRef(null)
@@ -204,7 +201,6 @@ export function KitForecastPanel({ ctx }) {
   runningRef.current = running
   resultRef.current = result
   autoRefreshRef.current = autoRefresh
-  autoFuseRef.current = autoFuse
 
   // 「这份预测结果是不是当前这一只、这个周期」——多处 effect 与渲染都依赖它，
   // 必须声明在所有 effect 之前（const 在模块/函数体里是 TDZ，用时未初始化会直接报错）。
@@ -511,7 +507,6 @@ export function KitForecastPanel({ ctx }) {
         if (QUALITY.some((item) => item.key === prefs.quality)) setQuality(prefs.quality)
         if (typeof prefs.applyLimit === 'boolean') setApplyLimit(prefs.applyLimit)
         if (typeof prefs.autoRefresh === 'boolean') setAutoRefresh(prefs.autoRefresh)
-        if (typeof prefs.autoFuse === 'boolean') setAutoFuse(prefs.autoFuse)
         if (typeof prefs.comparePast === 'boolean') setComparePast(prefs.comparePast)
         if (typeof prefs.incremental === 'boolean') setIncremental(prefs.incremental)
         if (prefs.model && typeof prefs.model === 'object'
@@ -676,8 +671,8 @@ export function KitForecastPanel({ ctx }) {
             setOverlays(Array.isArray(event.data.overlays) ? event.data.overlays : [])
             setResultAt(Date.now())
             setStage('')
-            // 预测一出来就做融合研判（经 ref 传入，此刻 resultRef 还是旧值）
-            if (autoFuseRef.current) runFusionRef.current(event.data)
+            // 预测与融合研判是同一个动作：结果一出来就自动研判（经 ref 传入，此刻 resultRef 还是旧值）
+            runFusionRef.current(event.data)
           } else if (event.t === 'fail') {
             failed = true
             if (keepChart) {
@@ -845,8 +840,8 @@ export function KitForecastPanel({ ctx }) {
   // 周期/参数变化时记住偏好
   React.useEffect(() => {
     if (!hydrated) return
-    persist({ prefs: { scale, quality, applyLimit, autoRefresh, comparePast, incremental, autoFuse } })
-  }, [hydrated, scale, quality, applyLimit, autoRefresh, comparePast, incremental, autoFuse, persist])
+    persist({ prefs: { scale, quality, applyLimit, autoRefresh, comparePast, incremental } })
+  }, [hydrated, scale, quality, applyLimit, autoRefresh, comparePast, incremental, persist])
 
   // 外盘贵金属只有日线：选中它时把周期收敛到 1d，工具栏不再显示无意义的分钟档
   React.useEffect(() => {
@@ -1475,7 +1470,6 @@ export function KitForecastPanel({ ctx }) {
             onClear={() => setInsight({ state: 'idle', text: '', model: '', error: null })}
             fusion={fusion}
             onFuse={() => runFusion()}
-            canFuse={Boolean(result) && !metalActive}
             t={t}
           />
 
@@ -1507,8 +1501,6 @@ export function KitForecastPanel({ ctx }) {
         selected={modelChoice}
         onSelect={chooseModel}
         onRefresh={loadModels}
-        autoFuse={autoFuse}
-        onToggleAutoFuse={() => setAutoFuse((value) => !value)}
         t={t}
       />
     </div>

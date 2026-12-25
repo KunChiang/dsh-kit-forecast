@@ -3,10 +3,11 @@
  *
  * - 解读：把大盘、当前个股行情、预测分布、公告新闻、资金面与市场快讯交给 DSH 已配置的模型，
  *   流式输出一段解读。默认收起，点「解读」才请求（不浪费 token）。
- * - 融合研判：按一次预测就自动做（可在设置里关掉）。模型基于 KiT 概率分布与
- *   大盘 / 技术面 / 资金面 / 消息面的证据给出末端收益研判，服务端再做确定性融合：
- *   权重 = 0.5 × 模型信心，结果夹在 KiT 的 q05~q95 之间，分布宽度保持不变。
- *   图上是一条橙色虚线，仅作参考。
+ * - 融合研判不单独占按钮：它就是「预测 / 重新预测」的一部分。每次 KiT 预测完成、
+ *   结果出来后会立刻自动发起一次大模型研判。模型基于 KiT 概率分布与大盘 / 技术面 /
+ *   资金面 / 消息面的证据给出末端收益研判，服务端再做确定性融合：权重 = 0.5 × 模型信心，
+ *   结果夹在 KiT 的 q05~q95 之间，分布宽度保持不变。图上是一条橙色虚线，仅作参考。
+ *   失败时在融合框里点「重试」，完成后可在框里「重新研判」，不再和预测按钮并列。
  */
 import React from 'react'
 import { Markdown } from './Markdown.jsx'
@@ -15,7 +16,7 @@ const h = React.createElement
 
 export function InsightPanel({
   state, text, model, error, onRun, onStop, onClear, t,
-  fusion, onFuse, canFuse,
+  fusion, onFuse,
 }) {
   const running = state === 'running'
   const hasText = text !== ''
@@ -37,20 +38,13 @@ export function InsightPanel({
         }, hasText ? t('insightRedo') : t('insightRun')),
       hasText && !running
         ? h('button', { type: 'button', className: 'kfc-ghost', onClick: onClear }, t('insightClear'))
-        : null,
-      canFuse
-        ? h('button', {
-          type: 'button',
-          className: fused ? 'kfc-ghost' : 'kfc-primary',
-          disabled: fusing,
-          title: t('fusionHint'),
-          onClick: onFuse,
-        }, fusing ? t('fusionRunning') : (fused ? t('fusionRedo') : t('fusionRun')))
         : null),
 
     // 融合研判：KiT 先验 + 大模型研判（大盘 / 技术面 / 资金面 / 消息面）→ 确定性融合
     fusion?.state === 'error'
-      ? h('div', { className: 'kfc-insightError' }, fusion.error)
+      ? h('div', { className: 'kfc-refineBox kfc-fusionBox kfc-fusionFailed' },
+        h('div', { className: 'kfc-fusionFailedText' }, `${t('fusionFailed')}${fusion.error}`),
+        h('button', { type: 'button', className: 'kfc-ghost kfc-fusionAgain', onClick: onFuse }, t('fusionRetry')))
       : null,
     fusing
       ? h('div', { className: 'kfc-refineBox kfc-fusionBox' },
@@ -83,10 +77,12 @@ export function InsightPanel({
         fusion.risks?.length
           ? h('div', { className: 'kfc-fusionRisks' }, `${t('fusionRisks')}${fusion.risks.join('；')}`)
           : null,
-        h('div', { className: 'kfc-refineNote' },
-          fusion.outOfBand
-            ? `${t('fusionClamped')}${Number.isFinite(fusion.rawRet) ? `（原始 ${pct(fusion.rawRet)}）` : ''}`
-            : t('fusionNote')))
+        h('div', { className: 'kfc-fusionFoot' },
+          h('div', { className: 'kfc-refineNote' },
+            fusion.outOfBand
+              ? `${t('fusionClamped')}${Number.isFinite(fusion.rawRet) ? `（原始 ${pct(fusion.rawRet)}）` : ''}`
+              : t('fusionNote')),
+          h('button', { type: 'button', className: 'kfc-ghost kfc-fusionAgain', onClick: onFuse }, t('fusionRedo'))))
       : null,
 
     error

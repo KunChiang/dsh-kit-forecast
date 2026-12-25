@@ -10,7 +10,6 @@ const h = React.createElement
 
 export function SettingsDialog({
   open, onClose, models, loading, selected, onSelect, onRefresh, error, t,
-  autoFuse, onToggleAutoFuse,
 }) {
   React.useEffect(() => {
     if (!open) return undefined
@@ -73,19 +72,6 @@ export function SettingsDialog({
           : null,
 
         error ? h('div', { className: 'kfc-modalError' }, error) : null,
-
-        h('div', { className: 'kfc-field' },
-          h('div', { className: 'kfc-fieldLabel' }, t('settingsAutoFuse')),
-          h('div', { className: 'kfc-fieldHint' }, t('settingsAutoFuseHint')),
-          h('button', {
-            type: 'button',
-            role: 'switch',
-            'aria-checked': autoFuse ? 'true' : 'false',
-            className: `kfc-switch ${autoFuse ? 'on' : ''}`,
-            onClick: onToggleAutoFuse,
-          },
-          h('span', { className: 'kfc-switchKnob' }),
-          h('span', { className: 'kfc-switchText' }, autoFuse ? t('settingsOn') : t('settingsOff')))),
 
         h('div', { className: 'kfc-modalActions' },
           h('button', { type: 'button', className: 'kfc-ghost', onClick: onRefresh, disabled: loading },

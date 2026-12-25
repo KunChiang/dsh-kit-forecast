@@ -1335,31 +1335,27 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
   line-height: 1.5;
   color: var(--dsw-alias-state-warn-primary);
 }
-
-/* 设置里的开关 --------------------------------------------------------- */
-.kfc-switch {
-  display: inline-flex;
+.kfc-fusionFoot {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 7px;
+}
+.kfc-fusionFoot .kfc-refineNote { margin-top: 0; flex: 1 1 auto; min-width: 0; }
+.kfc-fusionAgain { flex: none; font-size: 11px; padding: 2px 8px; }
+.kfc-fusionFailed {
+  display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 3px 10px 3px 3px;
-  border-radius: 999px;
-  border: 1px solid var(--dsw-alias-border-l1);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font-size: 12px;
-  cursor: pointer;
+  gap: 10px;
+  flex-wrap: wrap;
 }
-.kfc-switchKnob {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--dsw-alias-label-secondary);
-  transition: transform 0.15s ease, background 0.15s ease;
+.kfc-fusionFailedText {
+  flex: 1 1 160px;
+  min-width: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--dsw-alias-state-warn-primary);
 }
-.kfc-switch.on { border-color: color-mix(in srgb, var(--dsw-alias-brand-primary) 55%, transparent); }
-.kfc-switch.on .kfc-switchKnob { background: var(--dsw-alias-brand-primary); transform: translateX(2px); }
-.kfc-switchText { font-variant-numeric: tabular-nums; }
 
 /* 大盘吸顶 ------------------------------------------------------------- */
 .kfc-marketSticky {

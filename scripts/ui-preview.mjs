@@ -50,7 +50,17 @@ const ctx = {
 const style = document.createElement('style')
 style.textContent = STYLES
 document.head.appendChild(style)
-createRoot(document.getElementById('root')).render(React.createElement(KitForecastPanel, { ctx }))
+// Dev-only hook: simulate the DSH shell unmounting the keyed main-slot panel (切到别的侧栏页).
+// window.__setPanelMounted(false) → panel unmounts; (true) → a brand-new instance mounts.
+function Shell() {
+  const [mounted, setMounted] = React.useState(true)
+  React.useEffect(() => {
+    window.__setPanelMounted = setMounted
+    return () => { delete window.__setPanelMounted }
+  }, [])
+  return mounted ? React.createElement(KitForecastPanel, { ctx }) : null
+}
+createRoot(document.getElementById('root')).render(React.createElement(Shell))
 `)
 
 function findEsbuild() {

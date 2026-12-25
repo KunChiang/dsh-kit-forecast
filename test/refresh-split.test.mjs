@@ -61,7 +61,7 @@ test('refreshQuote 只请求 bars 与 tick，不含 forecast', () => {
 })
 
 test('刷新期间有独立的忙碌态，不复用 running', () => {
-  assert.match(panel, /const \[quoteRefreshing, setQuoteRefreshing\] = React\.useState\(false\)/)
+  assert.match(panel, /const \[quoteRefreshing, setQuoteRefreshing\] = (?:React\.useState\(false\)|useLiveState\('quoteRefreshing', false\))/)
   assert.match(panel, /disabled=\{quoteRefreshing\}/)
 })
 

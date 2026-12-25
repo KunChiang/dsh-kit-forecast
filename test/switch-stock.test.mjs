@@ -59,7 +59,7 @@ test('切股票会清掉不属于它的预测结果', () => {
 })
 
 test('overlay 补拉不会因为依赖 overlays 而无限循环', () => {
-  const block = /const historyFetchRef = React\.useRef\(''\)[\s\S]{0,1200}?\}, \[([^\]]+)\]\)/.exec(panel)
+  const block = /const historyFetchRef = (?:React\.useRef\(''\)|liveRef\('historyFetch', ''\))[\s\S]{0,1200}?\}, \[([^\]]+)\]\)/.exec(panel)
   assert.ok(block, '找不到 overlay 补拉 effect')
   const deps = block[1].split(',').map((s) => s.trim())
   // overlays 仍在依赖里是可以的，但必须有 ref 去重，否则会死循环

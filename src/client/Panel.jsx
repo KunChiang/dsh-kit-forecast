@@ -9,6 +9,7 @@ import { NewsPanel } from './NewsPanel.jsx'
 import { Select } from './Select.jsx'
 import { NS } from './i18n.js'
 import { inTradingSession, isMetalCode, isMetalDayOnly, relativeTime, sortWatchlist, togglePin, touchWatchlist, visibleWatchlist } from './store.js'
+import { liveRef, useLiveState } from './liveState.js'
 
 const QUALITY = [
   { key: 'fast', paths: 0.5, steps: 0.6 },
@@ -111,88 +112,88 @@ export function KitForecastPanel({ ctx }) {
   const [, setLocaleTick] = React.useState(0)
   React.useEffect(() => ctx.locale.subscribe(() => setLocaleTick((v) => v + 1)), [ctx])
 
-  const [status, setStatus] = React.useState(null)
-  const [setup, setSetup] = React.useState({ running: false, logs: [], error: null })
-  const [hydrated, setHydrated] = React.useState(false)
+  const [status, setStatus] = useLiveState('status', null)
+  const [setup, setSetup] = useLiveState('setup', { running: false, logs: [], error: null })
+  const [hydrated, setHydrated] = useLiveState('hydrated', false)
 
-  const [keyword, setKeyword] = React.useState('')
+  const [keyword, setKeyword] = useLiveState('keyword', '')
   const [suggestions, setSuggestions] = React.useState([])
   const [searchOpen, setSearchOpen] = React.useState(false)
-  const [selected, setSelected] = React.useState(null)
-  const [scale, setScale] = React.useState('1m')
-  const [quality, setQuality] = React.useState('fine')
-  const [applyLimit, setApplyLimit] = React.useState(true)
+  const [selected, setSelected] = useLiveState('selected', null)
+  const [scale, setScale] = useLiveState('scale', '1m')
+  const [quality, setQuality] = useLiveState('quality', 'fine')
+  const [applyLimit, setApplyLimit] = useLiveState('applyLimit', true)
   // 默认不自动重算：进入面板只显示行情/上次的图，点「开始预测」才跑模型
-  const [autoRefresh, setAutoRefresh] = React.useState(false)
-  const [comparePast, setComparePast] = React.useState(true)   // 图上叠加历史预测
-  const [incremental, setIncremental] = React.useState(false)  // 增量延续（热启动）
-  const [overlays, setOverlays] = React.useState(null)
-  const [watchlist, setWatchlist] = React.useState([])
-  const [notes, setNotes] = React.useState({})
+  const [autoRefresh, setAutoRefresh] = useLiveState('autoRefresh', false)
+  const [comparePast, setComparePast] = useLiveState('comparePast', true)   // 图上叠加历史预测
+  const [incremental, setIncremental] = useLiveState('incremental', false)  // 增量延续（热启动）
+  const [overlays, setOverlays] = useLiveState('overlays', null)
+  const [watchlist, setWatchlist] = useLiveState('watchlist', [])
+  const [notes, setNotes] = useLiveState('notes', {})
 
-  const [phase, setPhase] = React.useState('idle') // idle | running | done | error
-  const [refreshing, setRefreshing] = React.useState(false)
-  const [stage, setStage] = React.useState('')
-  const [progress, setProgress] = React.useState({ step: 0, total: 0 })
-  const [result, setResult] = React.useState(null)
-  const [resultAt, setResultAt] = React.useState(0)
-  const [error, setError] = React.useState(null)
-  const [notice, setNotice] = React.useState('')
-  const [elapsed, setElapsed] = React.useState(0)
+  const [phase, setPhase] = useLiveState('phase', 'idle') // idle | running | done | error
+  const [refreshing, setRefreshing] = useLiveState('refreshing', false)
+  const [stage, setStage] = useLiveState('stage', '')
+  const [progress, setProgress] = useLiveState('progress', { step: 0, total: 0 })
+  const [result, setResult] = useLiveState('result', null)
+  const [resultAt, setResultAt] = useLiveState('resultAt', 0)
+  const [error, setError] = useLiveState('error', null)
+  const [notice, setNotice] = useLiveState('notice', '')
+  const [elapsed, setElapsed] = useLiveState('elapsed', 0)
   const [now, setNow] = React.useState(Date.now())
-  const [tickAt, setTickAt] = React.useState(0)
-  const [tickState, setTickState] = React.useState('idle') // idle | ok | fail
+  const [tickAt, setTickAt] = useLiveState('tickAt', 0)
+  const [tickState, setTickState] = useLiveState('tickState', 'idle') // idle | ok | fail
   // 手动「刷新K线」进行中（和跑模型的 running 区分开）
-  const [quoteRefreshing, setQuoteRefreshing] = React.useState(false)
+  const [quoteRefreshing, setQuoteRefreshing] = useLiveState('quoteRefreshing', false)
   // 心跳拿到的实时盘口：独立于预测结果，盘中每分钟都会更新
-  const [liveQuote, setLiveQuote] = React.useState(null)
+  const [liveQuote, setLiveQuote] = useLiveState('liveQuote', null)
   // 未收盘那根 K 线：用于图上画一根会长的动态蜡烛
-  const [liveCandle, setLiveCandle] = React.useState(null)
+  const [liveCandle, setLiveCandle] = useLiveState('liveCandle', null)
   // 公告 / 新闻
-  const [news, setNews] = React.useState(null)
-  const [newsLoading, setNewsLoading] = React.useState(false)
-  const [newsError, setNewsError] = React.useState(null)
-  const [newsTab, setNewsTab] = React.useState('news')
+  const [news, setNews] = useLiveState('news', null)
+  const [newsLoading, setNewsLoading] = useLiveState('newsLoading', false)
+  const [newsError, setNewsError] = useLiveState('newsError', null)
+  const [newsTab, setNewsTab] = useLiveState('newsTab', 'news')
   // 服务端冷却剩余毫秒（请求过于频繁时用于禁用刷新按钮并倒计时）
-  const [newsCooldown, setNewsCooldown] = React.useState(0)
+  const [newsCooldown, setNewsCooldown] = useLiveState('newsCooldown', 0)
   // 大盘概览（下面的大盘轮询与 AI 解读都会用到，必须声明在使用之前）
-  const [market, setMarket] = React.useState(null)
-  const [marketLoading, setMarketLoading] = React.useState(false)
+  const [market, setMarket] = useLiveState('market', null)
+  const [marketLoading, setMarketLoading] = useLiveState('marketLoading', false)
   // 贵金属：伦敦金/银 + 沪金/沪银主连，10 秒轮询
-  const [metals, setMetals] = React.useState(null)
-  const [metalsLoading, setMetalsLoading] = React.useState(false)
-  const [metalsError, setMetalsError] = React.useState(null)
+  const [metals, setMetals] = useLiveState('metals', null)
+  const [metalsLoading, setMetalsLoading] = useLiveState('metalsLoading', false)
+  const [metalsError, setMetalsError] = useLiveState('metalsError', null)
   // AI 解读
-  const [insight, setInsight] = React.useState({ state: 'idle', text: '', model: '', error: null })
+  const [insight, setInsight] = useLiveState('insight', { state: 'idle', text: '', model: '', error: null })
   // 设置弹窗：目前只有「AI 用哪个模型」
   const [settingsOpen, setSettingsOpen] = React.useState(false)
-  const [models, setModels] = React.useState([])
-  const [modelsLoading, setModelsLoading] = React.useState(false)
-  const [modelsError, setModelsError] = React.useState(null)
-  const [modelChoice, setModelChoice] = React.useState(null) // { provider, model } | null
+  const [models, setModels] = useLiveState('models', [])
+  const [modelsLoading, setModelsLoading] = useLiveState('modelsLoading', false)
+  const [modelsError, setModelsError] = useLiveState('modelsError', null)
+  const [modelChoice, setModelChoice] = useLiveState('modelChoice', null) // { provider, model } | null
   // AI 融合预测：KiT 概率分布 + 大模型对大盘 / 技术面 / 资金面 / 消息面的研判
-  const [fusion, setFusion] = React.useState({ state: 'idle', path: null, bands: null, stats: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: null })
+  const [fusion, setFusion] = useLiveState('fusion', { state: 'idle', path: null, bands: null, stats: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: null })
   // AI 修正 K 线 / KiT 原始 K 线：融合完成后默认把修正后的那组蜡烛当主预测
-  const [showOriginal, setShowOriginal] = React.useState(false)
+  const [showOriginal, setShowOriginal] = useLiveState('showOriginal', false)
   // 心跳看到的最新已收盘 bar：与 result.asOf 比对，判断上次预测是否已过期
-  const [latestBar, setLatestBar] = React.useState(null)
-  const lastRunAnchorRef = React.useRef(null)
+  const [latestBar, setLatestBar] = useLiveState('latestBar', null)
+  const lastRunAnchorRef = liveRef('lastRunAnchor', null)
   const [marketOpen, setMarketOpen] = React.useState(() => inTradingSession())
 
-  const abortRef = React.useRef(null)
+  const abortRef = liveRef('abort', null)   // 在途预测/环境安装的取消器（跨挂载共享）
   const runningRef = React.useRef(false)
   const resultRef = React.useRef(null)
   const loadPreviewRef = React.useRef(null)
   const autoRefreshRef = React.useRef(false)
   const runFusionRef = React.useRef(null)
-  const fusionSeqRef = React.useRef(0)
+  const fusionSeqRef = liveRef('fusionSeq', 0)   // 融合请求序号（跨挂载共享，旧结果不会盖掉新的）
   const activeCodeRef = React.useRef(null)
-  const startedRef = React.useRef(0)
+  const startedRef = liveRef('started', 0)   // 本轮预测开始时间，切回面板后计时接着走
   const saveTimerRef = React.useRef(null)
   // 联想请求的令牌：只接受最后一次输入的结果
   const searchTokenRef = React.useRef(0)
   // 行情预览已经加载到哪一根（心跳据此判断要不要重载）
-  const previewAsOfRef = React.useRef('')
+  const previewAsOfRef = liveRef('previewAsOf', '')
 
   // 当前标的与贵金属分支：多个 effect 与渲染都要用，必须在它们之前算好
   const currentCode = selected?.code ?? result?.code ?? null
@@ -221,7 +222,7 @@ export function KitForecastPanel({ ctx }) {
   }, [])
 
   // 「只看行情」用的历史 K 线（不跑模型）。进入面板时若没有可用的预测，就只画这个。
-  const [previewBars, setPreviewBars] = React.useState(null)
+  const [previewBars, setPreviewBars] = useLiveState('previewBars', null)
   const loadPreview = React.useCallback(async (code, scale) => {
     try {
       const data = await fetchBars(code, scale, 400)
@@ -328,7 +329,7 @@ export function KitForecastPanel({ ctx }) {
   }, [loadMetals])
 
   /** 用 DSH 已配置的模型解读当前情况（大盘 + 个股 + 预测 + 消息面）。 */
-  const insightAbortRef = React.useRef(null)
+  const insightAbortRef = liveRef('insightAbort', null)
   const runInsightNow = React.useCallback(async () => {
     insightAbortRef.current?.abort()
     const controller = new AbortController()
@@ -486,8 +487,11 @@ export function KitForecastPanel({ ctx }) {
     persist({ prefs: { model: choice } })
   }, [persist])
 
-  // 首次挂载：恢复上次的股票、周期、参数与预测结果
+  // 首次挂载（本页会话的第一次）：恢复上次的股票、周期、参数与预测结果。
+  // 已经恢复过之后（切到别的面板再切回来）直接跳过：内存里的现场就是最新的，
+  // 不再把 Host 上的旧快照盖回来，也不显示「正在恢复…」。
   React.useEffect(() => {
+    if (hydrated) return undefined
     let cancelled = false
     ;(async () => {
       let statusData = null
@@ -547,8 +551,8 @@ export function KitForecastPanel({ ctx }) {
     })()
     return () => {
       cancelled = true
-      abortRef.current?.abort()
-      if (saveTimerRef.current) clearTimeout(saveTimerRef.current)
+      // 面板被切走时**不要**取消在途预测 / 丢弃未保存的偏好：
+      // 预测流会继续把结果写回 liveState，切回来时进度或结果都在。
     }
   }, [refreshStatus])
 
@@ -736,7 +740,7 @@ export function KitForecastPanel({ ctx }) {
    * 再次触发本 effect → 无限请求循环，把主线程拖垮（搜索联想跟着失效）。
    * 用「已经拉过哪个目标」的 ref 做去重。
    */
-  const historyFetchRef = React.useRef('')
+  const historyFetchRef = liveRef('historyFetch', '')
   React.useEffect(() => {
     if (!comparePast || !result?.code || !resultMatches) return undefined
     const target = `${result.code}|${result.scale}|${result.asOf}`
@@ -843,10 +847,15 @@ export function KitForecastPanel({ ctx }) {
     // 需要的最新值一律从 ref 读。
   }, [autoRefresh, hydrated, scale, selected?.code, result?.code])
 
-  // 周期/参数变化时记住偏好
+  // 周期/参数变化时记住偏好（跨挂载记住上次写过的快照：切回面板时同样的值不再重复写 Host）
+  const prefsSnapRef = liveRef('prefsSnap', '')
   React.useEffect(() => {
     if (!hydrated) return
-    persist({ prefs: { scale, quality, applyLimit, autoRefresh, comparePast, incremental } })
+    const prefs = { scale, quality, applyLimit, autoRefresh, comparePast, incremental }
+    const snap = JSON.stringify(prefs)
+    if (prefsSnapRef.current === snap) return
+    prefsSnapRef.current = snap
+    persist({ prefs })
   }, [hydrated, scale, quality, applyLimit, autoRefresh, comparePast, incremental, persist])
 
   // 外盘贵金属只有日线：选中它时把周期收敛到 1d，工具栏不再显示无意义的分钟档

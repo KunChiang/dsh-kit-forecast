@@ -15,7 +15,7 @@ const panel = readFileSync(join(root, 'src', 'client', 'Panel.jsx'), 'utf8')
 const chart = readFileSync(join(root, 'src', 'client', 'Chart.jsx'), 'utf8')
 
 test('实时跟随默认关闭', () => {
-  assert.match(panel, /const \[autoRefresh, setAutoRefresh\] = React\.useState\(false\)/,
+  assert.match(panel, /const \[autoRefresh, setAutoRefresh\] = (?:React\.useState\(false\)|useLiveState\('autoRefresh', false\))/,
     'autoRefresh 应默认 false，否则一进面板就会重算')
 })
 

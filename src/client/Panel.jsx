@@ -1391,6 +1391,7 @@ export function KitForecastPanel({ ctx }) {
               liveCandle={liveCandle}
               realizedBars={realizedBars}
               ai={aiView}
+              prior={aiView ? chartData : null}
               showVolume={!metalActive || (chartData?.history ?? []).some((bar) => (bar.v ?? 0) > 0)}
               defaultBars={metalActive ? (metalDayOnly ? 90 : 180) : null}
             />

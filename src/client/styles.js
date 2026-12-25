@@ -710,6 +710,25 @@ export const STYLES = `
 .kfc-tipRow b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .kfc-tipRow b.up { color: #e04a4a; }
 .kfc-tipRow b.down { color: #22a06b; }
+.kfc-tipRow b.warn { color: var(--dsw-alias-state-warn-primary); }
+.kfc-tipRow span,
+.kfc-tipRow b { white-space: nowrap; }
+.kfc-tipSec + .kfc-tipSec {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--dsw-alias-border-l1);
+}
+.kfc-tipSecTitle {
+  margin-bottom: 1px;
+  font-size: 10px;
+  letter-spacing: 0.02em;
+  color: var(--dsw-alias-label-secondary);
+  opacity: 0.85;
+}
+.kfc-tip.kind-ai .kfc-tipKind {
+  color: #f59e0b;
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+}
 
 /* 行情预览 / 预测过期 --------------------------------------------------- */
 .kfc-previewBar {

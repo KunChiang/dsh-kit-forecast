@@ -61,6 +61,8 @@ export function ForecastChart({
   realizedBars = null,
   // AI 修正后的预测 K 线：蜡烛 / 分位带 / 中位虚线的强调色都用琥珀色（区别于 KiT 原始蓝色）
   ai = false,
+  // AI 修正视图下传原始的 KiT 预测：悬停时多显示一行「KiT 中位」对照
+  prior = null,
   // 没有成交量数据时（贵金属外盘）收掉成交量窗，把高度全部让给蜡烛
   showVolume = true,
   // 贵金属的默认视窗：按根数取尾部，比「最近一个交易日」更可控
@@ -511,7 +513,7 @@ export function ForecastChart({
       }
     }
     // 注意：livePrice / overlays / liveCandle / view 都必须进依赖，否则画布不重绘
-  }, [data, height, hover, hoverPos, overlays, livePrice, liveCandle, realizedBars, ai, view, showVolume, defaultBars])
+  }, [data, height, hover, hoverPos, overlays, livePrice, liveCandle, realizedBars, ai, prior, view, showVolume, defaultBars])
 
   React.useEffect(() => {
     draw()
@@ -598,47 +600,109 @@ export function ForecastChart({
   // ---- 悬停信息 ----------------------------------------------------------
   // 悬停下标直接从当前几何推算：之前读 canvas.dataset.index 会滞后一帧，
   // 悬停面板显示的是「上一个鼠标位置」的数据。
+  // 内容按「蜡烛本身 → 分位区间 → 实际走势」分区：历史蜡烛看 OHLC / 涨跌 / 振幅 / 量；
+  // 预测蜡烛看 OHLC / 较上根 / 相对现价 / 振幅 + 分位区间（AI 修正时对照 KiT 中位），
+  // 若该时刻已有真实 K 线，再补一段「实际走势」看真实收与预测偏差。
+  const signedPct = (value) => {
+    if (!Number.isFinite(value)) return '-'
+    const pct = Math.round(value * 10000) / 100
+    if (pct === 0) return '0.00%'
+    return `${pct > 0 ? '+' : ''}${pct.toFixed(2)}%`
+  }
+  const toneOf = (value) => (Number.isFinite(value) ? (value > 0 ? 'up' : value < 0 ? 'down' : null) : null)
   let tip = null
   if (hover !== null && data) {
     const index = Math.round(indexAtX(geomRef.current, hoverPos.x))
-    const nHist = data.history?.length ?? 0
     const hist = data.history ?? []
+    const median = data.pathMedian ?? []
+    const nHist = hist.length
     if (index < nHist) {
       const bar = hist[index]
       const prev = index > 0 ? hist[index - 1] : null
       if (bar) {
-        const change = prev && prev.c > 0 ? (bar.c / prev.c - 1) : null
+        const prevClose = Number(prev?.c)
+        const change = prevClose > 0 ? bar.c / prevClose - 1 : null
+        const amp = prevClose > 0 ? (bar.h - bar.l) / prevClose : null
         tip = {
           kind: '历史',
+          cls: 'hist',
           label: fmtTimeFull(bar.t),
+          sections: [{
+            rows: [
+              ['开', fmtPrice(bar.o)],
+              ['高', fmtPrice(bar.h)],
+              ['低', fmtPrice(bar.l)],
+              ['收', fmtPrice(bar.c)],
+              ['涨跌', signedPct(change), toneOf(change)],
+              ['振幅', Number.isFinite(amp) ? `${(amp * 100).toFixed(2)}%` : '-'],
+              ['量', fmtVolume(bar.v)],
+            ],
+          }],
+        }
+      }
+    } else {
+      const i = index - nHist
+      const bar = median[i]
+      const q = data.bands?.close
+      if (bar) {
+        const anchor = Number(hist[nHist - 1]?.c ?? data.lastClose)
+        const prevClose = i > 0 ? Number(median[i - 1]?.c) : anchor
+        const change = prevClose > 0 ? bar.c / prevClose - 1 : null
+        const rel = anchor > 0 ? bar.c / anchor - 1 : null
+        const amp = prevClose > 0 ? (bar.h - bar.l) / prevClose : null
+        const sections = [{
           rows: [
             ['开', fmtPrice(bar.o)],
             ['高', fmtPrice(bar.h)],
             ['低', fmtPrice(bar.l)],
             ['收', fmtPrice(bar.c)],
-            ['涨跌', change === null ? '-' : `${change >= 0 ? '+' : ''}${(change * 100).toFixed(2)}%`, change === null ? null : change >= 0 ? 'up' : 'down'],
-            ['量', fmtVolume(bar.v)],
+            ['较上根', signedPct(change), toneOf(change)],
+            ['相对现价', signedPct(rel), toneOf(rel)],
+            ['振幅', Number.isFinite(amp) ? `${(amp * 100).toFixed(2)}%` : '-'],
           ],
+        }]
+        const quantiles = []
+        if (Number.isFinite(Number(q?.q50?.[i]))) quantiles.push(['中位 (q50)', fmtPrice(q.q50[i])])
+        if (Number.isFinite(Number(q?.q05?.[i])) && Number.isFinite(Number(q?.q95?.[i]))) {
+          quantiles.push(['80% 区间', `${fmtPrice(q.q05[i])} ~ ${fmtPrice(q.q95[i])}`])
         }
-      }
-    } else {
-      const i = index - nHist
-      const bar = data.pathMedian?.[i]
-      const q = data.bands?.close
-      if (bar) {
-        const base = hist[hist.length - 1]?.c
-        const rel = base ? (bar.c / base - 1) : null
+        if (Number.isFinite(Number(q?.q25?.[i])) && Number.isFinite(Number(q?.q75?.[i]))) {
+          quantiles.push(['50% 区间', `${fmtPrice(q.q25[i])} ~ ${fmtPrice(q.q75[i])}`])
+        }
+        if (prior) {
+          const priorBar = prior.pathMedian?.[i]
+          if (priorBar && Number.isFinite(Number(priorBar.c))) quantiles.push(['KiT 中位', fmtPrice(priorBar.c)])
+        }
+        if (quantiles.length) sections.push({ title: '分位区间', rows: quantiles })
+
+        // 预测窗口里已经走出来的真实 K 线：按时间戳对齐，和预测蜡烛并排画在图上
+        const predTime = (data.futureTimestamps?.length === median.length)
+          ? data.futureTimestamps[i]
+          : bar.t
+        const real = (realizedBars ?? []).find((item) => item.t === predTime)
+        if (real) {
+          const realRel = anchor > 0 ? real.c / anchor - 1 : null
+          const gap = Number(real.c) > 0 ? bar.c / real.c - 1 : null
+          const inside = Number.isFinite(Number(q?.q05?.[i])) && Number.isFinite(Number(q?.q95?.[i]))
+            ? (real.c >= q.q05[i] && real.c <= q.q95[i])
+            : null
+          sections.push({
+            title: '实际走势',
+            rows: [
+              ['真实收', fmtPrice(real.c), toneOf(realRel)],
+              ['实际较现价', signedPct(realRel), toneOf(realRel)],
+              ['预测 vs 实际', Number.isFinite(gap)
+                ? `${signedPct(gap)}${Math.abs(gap) < 1e-9 ? '（一致）' : gap > 0 ? '（偏高）' : '（偏低）'}`
+                : '-'],
+              ['分位区间', inside === null ? '-' : inside ? '已落入 q05~q95' : '落在 q05~q95 外', inside === false ? 'warn' : null],
+            ],
+          })
+        }
         tip = {
-          kind: '预测',
+          kind: ai ? 'AI 修正' : '预测',
+          cls: ai ? 'ai' : 'pred',
           label: fmtTimeFull(bar.t),
-          rows: [
-            ['中位', fmtPrice(q?.q50?.[i])],
-            ['相对现价', rel === null ? '-' : `${rel >= 0 ? '+' : ''}${(rel * 100).toFixed(2)}%`, rel === null ? null : rel >= 0 ? 'up' : 'down'],
-            ['q05', fmtPrice(q?.q05?.[i])],
-            ['q25', fmtPrice(q?.q25?.[i])],
-            ['q75', fmtPrice(q?.q75?.[i])],
-            ['q95', fmtPrice(q?.q95?.[i])],
-          ],
+          sections,
         }
       }
     }
@@ -651,10 +715,15 @@ export function ForecastChart({
 
   // 浮层跟着鼠标走，但要翻转到不越界的一侧
   const wrapWidth = wrapRef.current?.clientWidth ?? 600
-  const tipLeft = tip
-    ? (hoverPos.x + 180 > wrapWidth ? Math.max(8, hoverPos.x - 172) : hoverPos.x + 16)
+  // 浮层高度随分区数量变化（历史 7 行 / 预测 7 + 4~5 行 + 4 行），不能再按固定 172px 夹取
+  const tipWidth = 204
+  const tipHeight = tip
+    ? 39 + tip.sections.reduce((sum, sec) => sum + (sec.title ? 17 : 0) + sec.rows.length * 20, 0) + 8
     : 0
-  const tipTop = tip ? Math.max(8, Math.min(hoverPos.y - 10, height - 172)) : 0
+  const tipLeft = tip
+    ? (hoverPos.x + tipWidth > wrapWidth ? Math.max(8, hoverPos.x - tipWidth - 12) : hoverPos.x + 16)
+    : 0
+  const tipTop = tip ? Math.max(8, Math.min(hoverPos.y - 10, Math.max(8, height - tipHeight - 6))) : 0
 
   return h('div', { className: `kfc-chart ${drag ? 'dragging' : ''}`, ref: wrapRef },
     h('div', { className: 'kfc-chartTools' },
@@ -671,15 +740,17 @@ export function ForecastChart({
     }),
     tip
       ? h('div', {
-        className: `kfc-tip kind-${tip.kind === '预测' ? 'pred' : 'hist'}`,
+        className: `kfc-tip kind-${tip.cls}`,
         style: { left: `${tipLeft}px`, top: `${tipTop}px`, right: 'auto' },
       },
         h('div', { className: 'kfc-tipHead' },
           h('span', { className: 'kfc-tipKind' }, tip.kind),
           h('span', { className: 'kfc-tipLabel' }, tip.label)),
-        tip.rows.map(([label, value, tone], i) => h('div', { className: 'kfc-tipRow', key: i },
-          h('span', null, label),
-          h('b', { className: tone ?? '' }, value))))
+        tip.sections.map((section, si) => h('div', { className: 'kfc-tipSec', key: si },
+          section.title ? h('div', { className: 'kfc-tipSecTitle' }, section.title) : null,
+          section.rows.map(([label, value, tone], ri) => h('div', { className: 'kfc-tipRow', key: ri },
+            h('span', null, label),
+            h('b', { className: tone ?? '' }, value))))))
       : null,
     zoomed
       ? h('div', { className: 'kfc-zoomHint' }, `已放大：显示 ${shown}/${total} 根 · 滚轮缩放 · 拖拽平移`)

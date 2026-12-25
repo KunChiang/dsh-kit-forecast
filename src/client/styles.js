@@ -1357,6 +1357,61 @@ a.kfc-newsLink:hover { color: var(--dsw-alias-brand-primary); text-decoration: u
   color: var(--dsw-alias-state-warn-primary);
 }
 
+/* AI 修正 K 线视图切换（图表上方） ------------------------------------- */
+.kfc-viewBar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 2px 0 6px;
+}
+.kfc-seg {
+  display: inline-flex;
+  flex: none;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--dsw-alias-bg-layer-1);
+}
+.kfc-seg button {
+  border: none;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 3px 9px;
+  cursor: pointer;
+}
+.kfc-seg button + button { border-left: 1px solid var(--dsw-alias-border-l1); }
+.kfc-seg button:hover { color: var(--dsw-alias-label-primary); }
+.kfc-seg button.active {
+  color: #1f1300;
+  background: #f59e0b;
+  font-weight: 600;
+}
+.kfc-seg button.active:hover { color: #1f1300; }
+.kfc-viewNote {
+  flex: 1 1 180px;
+  min-width: 0;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: var(--dsw-alias-label-secondary);
+}
+.kfc-fusionDetail {
+  margin-top: 6px;
+  font-size: 11.5px;
+}
+.kfc-fusionDetail > summary {
+  cursor: pointer;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  user-select: none;
+  width: fit-content;
+}
+.kfc-fusionDetail > summary:hover { color: var(--dsw-alias-label-primary); }
+.kfc-fusionDetail[open] > summary { margin-bottom: 2px; }
+
 /* 大盘吸顶 ------------------------------------------------------------- */
 .kfc-marketSticky {
   position: sticky;

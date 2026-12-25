@@ -59,8 +59,8 @@ export function ForecastChart({
   data, height = 320, overlays = null, livePrice = null, liveCandle = null,
   // 预测发出后真实走出来的 bar（按时间戳对齐到预测窗口上）
   realizedBars = null,
-  // AI 修正后的路径（虚线，按时间戳对齐）
-  refined = null,
+  // AI 修正后的预测 K 线：蜡烛 / 分位带 / 中位虚线的强调色都用琥珀色（区别于 KiT 原始蓝色）
+  ai = false,
   // 没有成交量数据时（贵金属外盘）收掉成交量窗，把高度全部让给蜡烛
   showVolume = true,
   // 贵金属的默认视窗：按根数取尾部，比「最近一个交易日」更可控
@@ -242,8 +242,8 @@ export function ForecastChart({
       ctx.fill()
     }
     if (close) {
-      paintBand(close.q95, close.q05, 'rgba(59,130,246,0.13)')
-      paintBand(close.q75, close.q25, 'rgba(59,130,246,0.20)')
+      paintBand(close.q95, close.q05, ai ? 'rgba(245,158,11,0.13)' : 'rgba(59,130,246,0.13)')
+      paintBand(close.q75, close.q25, ai ? 'rgba(245,158,11,0.20)' : 'rgba(59,130,246,0.20)')
     }
 
     // ---- 蜡烛 ------------------------------------------------------------
@@ -291,29 +291,10 @@ export function ForecastChart({
     const pairOffset = paired ? candleW * 0.26 : 0
     median.forEach((bar, i) => {
       if (!inView(nHist + i)) return
-      drawCandle(nHist + i, bar, bar.c >= bar.o ? PRED : '#8b5cf6', 0.9,
+      drawCandle(nHist + i, bar,
+        bar.c >= bar.o ? (ai ? '#f59e0b' : PRED) : (ai ? '#d97706' : '#8b5cf6'), 0.9,
         paired ? -pairOffset : 0, paired ? 0.62 : 1)
     })
-
-    // AI 修正路径：虚线叠在预测中位线上
-    if (Array.isArray(refined) && refined.length > 0 && nPred > 0) {
-      const byTime = new Map(refined.map((p) => [p.t, p.c]))
-      ctx.save()
-      ctx.beginPath()
-      ctx.setLineDash([4, 3])
-      ctx.strokeStyle = 'rgba(245,158,11,0.95)'
-      ctx.lineWidth = 1.6
-      let started = false
-      for (let i = 0; i < nPred; i += 1) {
-        const value = byTime.get(predTimes[i])
-        if (!Number.isFinite(value) || !inView(nHist + i)) continue
-        const x = xOf(nHist + i)
-        const y = yOf(value)
-        if (!started) { ctx.moveTo(x, y); started = true } else ctx.lineTo(x, y)
-      }
-      ctx.stroke()
-      ctx.restore()
-    }
 
     // 已实现的真实 K 线
     if (realizedByTime.size > 0) {
@@ -328,7 +309,7 @@ export function ForecastChart({
     // ---- 中位收盘虚线 ----------------------------------------------------
     if (close) {
       ctx.beginPath()
-      ctx.strokeStyle = PRED
+      ctx.strokeStyle = ai ? '#f59e0b' : PRED
       ctx.lineWidth = 1.4
       ctx.setLineDash([4, 3])
       let started = false
@@ -530,7 +511,7 @@ export function ForecastChart({
       }
     }
     // 注意：livePrice / overlays / liveCandle / view 都必须进依赖，否则画布不重绘
-  }, [data, height, hover, hoverPos, overlays, livePrice, liveCandle, realizedBars, refined, view, showVolume, defaultBars])
+  }, [data, height, hover, hoverPos, overlays, livePrice, liveCandle, realizedBars, ai, view, showVolume, defaultBars])
 
   React.useEffect(() => {
     draw()

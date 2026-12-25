@@ -171,7 +171,9 @@ export function KitForecastPanel({ ctx }) {
   const [modelsError, setModelsError] = React.useState(null)
   const [modelChoice, setModelChoice] = React.useState(null) // { provider, model } | null
   // AI 融合预测：KiT 概率分布 + 大模型对大盘 / 技术面 / 资金面 / 消息面的研判
-  const [fusion, setFusion] = React.useState({ state: 'idle', path: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: null })
+  const [fusion, setFusion] = React.useState({ state: 'idle', path: null, bands: null, stats: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: null })
+  // AI 修正 K 线 / KiT 原始 K 线：融合完成后默认把修正后的那组蜡烛当主预测
+  const [showOriginal, setShowOriginal] = React.useState(false)
   // 心跳看到的最新已收盘 bar：与 result.asOf 比对，判断上次预测是否已过期
   const [latestBar, setLatestBar] = React.useState(null)
   const lastRunAnchorRef = React.useRef(null)
@@ -377,13 +379,16 @@ export function KitForecastPanel({ ctx }) {
     if (!forecast?.stats || isMetalCode(forecast.code ?? '')) return
     const seq = fusionSeqRef.current + 1
     fusionSeqRef.current = seq
-    setFusion({ state: 'running', path: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: null })
+    setShowOriginal(false)
+    setFusion({ state: 'running', path: null, bands: null, stats: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: null })
     try {
       const data = await fusionForecast({ code: forecast.code, forecast, model: modelChoice })
       if (fusionSeqRef.current !== seq) return
       setFusion({
         state: 'done',
         path: data.path ?? null,
+        bands: data.bands ?? null,
+        stats: data.stats ?? null,
         ret: data.ret ?? null,
         kitRet: data.kitRet ?? null,
         weight: data.weight ?? null,
@@ -398,7 +403,7 @@ export function KitForecastPanel({ ctx }) {
       })
     } catch (err) {
       if (fusionSeqRef.current !== seq) return
-      setFusion({ state: 'error', path: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: err.message })
+      setFusion({ state: 'error', path: null, bands: null, stats: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: err.message })
     }
   }, [modelChoice])
 
@@ -407,7 +412,8 @@ export function KitForecastPanel({ ctx }) {
 
   const resetFusion = React.useCallback(() => {
     fusionSeqRef.current += 1
-    setFusion({ state: 'idle', path: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: null })
+    setShowOriginal(false)
+    setFusion({ state: 'idle', path: null, bands: null, stats: null, ret: null, kitRet: null, weight: null, confidence: null, drivers: [], risks: [], summary: '', model: '', error: null })
   }, [])
 
   const loadModels = React.useCallback(async () => {
@@ -972,6 +978,13 @@ export function KitForecastPanel({ ctx }) {
   // 之前是 `result ?? previewData`，换股票后旧结果优先级更高，图表就卡住不动了。
   const chartData = (resultMatches ? result : null) ?? previewData
   const isPreview = !resultMatches && Boolean(previewData)
+  // AI 研判的产物是一段修正后的预测 K 线。融合完成后：
+  // 主预测系列（蜡烛 / 分位带 / 中位虚线 / 统计卡片）= 平移后的融合路径与分位带（宽度不变）。
+  // 想看 KiT 原始预测时用图上方的切换；换标的、换周期、重新预测都会回到 AI 修正视图。
+  const fusionReady = resultMatches && fusion.state === 'done' && Array.isArray(fusion.path) && fusion.path.length > 0 && Boolean(fusion.stats)
+  const aiView = fusionReady && !showOriginal
+  const shownData = aiView ? { ...result, pathMedian: fusion.path, bands: fusion.bands ?? result.bands, stats: fusion.stats } : chartData
+  const shownStats = aiView ? fusion.stats : result?.stats
 
   const scales = status?.scales?.length
     ? status.scales
@@ -1351,14 +1364,33 @@ export function KitForecastPanel({ ctx }) {
                 <i style={{ width: `${progressPct}%` }} />
               </div>
             )}
+            {fusionReady ? (
+              <div className="kfc-viewBar">
+                <div className="kfc-seg" role="group" aria-label={t('viewModeAria')}>
+                  <button
+                    type="button"
+                    className={aiView ? 'active' : ''}
+                    aria-pressed={aiView}
+                    onClick={() => setShowOriginal(false)}
+                  >{t('viewAi')}</button>
+                  <button
+                    type="button"
+                    className={!aiView ? 'active' : ''}
+                    aria-pressed={!aiView}
+                    onClick={() => setShowOriginal(true)}
+                  >{t('viewKit')}</button>
+                </div>
+                <span className="kfc-viewNote">{aiView ? t('viewAiNote') : t('viewKitNote')}</span>
+              </div>
+            ) : null}
             <ForecastChart
-              data={chartData}
+              data={shownData}
               height={340}
               overlays={comparePast ? overlays : null}
               livePrice={Number.isFinite(quote?.price) ? quote.price : null}
               liveCandle={liveCandle}
               realizedBars={realizedBars}
-              refined={fusion.path}
+              ai={aiView}
               showVolume={!metalActive || (chartData?.history ?? []).some((bar) => (bar.v ?? 0) > 0)}
               defaultBars={metalActive ? (metalDayOnly ? 90 : 180) : null}
             />
@@ -1392,31 +1424,31 @@ export function KitForecastPanel({ ctx }) {
                 <span className="kfc-compareNote">{t('compareNote')}</span>
               </div>
             ) : null}
-            {!isPreview ? <div className="kfc-stats">
+            {!isPreview && shownStats ? <div className="kfc-stats">
               <StatCard
                 label={t('stat.median')}
-                value={pct(result.stats.retMedian)}
-                tone={result.stats.retMedian >= 0 ? 'up' : 'down'}
-                hint={`${t('stat.target')} ${priceStr(result.stats.targetMedian)}`}
+                value={pct(shownStats.retMedian)}
+                tone={shownStats.retMedian >= 0 ? 'up' : 'down'}
+                hint={`${t('stat.target')} ${priceStr(shownStats.targetMedian)}`}
                 stale={refreshing}
               />
               <StatCard
                 label={t('stat.upProb')}
-                value={`${(result.stats.upProb * 100).toFixed(0)}%`}
-                tone={result.stats.upProb >= 0.5 ? 'up' : 'down'}
-                hint={`${t('stat.q05q95')} ${pct(result.stats.retQ05)} ~ ${pct(result.stats.retQ95)}`}
+                value={`${(shownStats.upProb * 100).toFixed(0)}%`}
+                tone={shownStats.upProb >= 0.5 ? 'up' : 'down'}
+                hint={`${t('stat.q05q95')} ${pct(shownStats.retQ05)} ~ ${pct(shownStats.retQ95)}`}
                 stale={refreshing}
               />
               <StatCard
                 label={t('stat.range')}
-                value={`${priceStr(result.stats.targetQ05)} ~ ${priceStr(result.stats.targetQ95)}`}
+                value={`${priceStr(shownStats.targetQ05)} ~ ${priceStr(shownStats.targetQ95)}`}
                 hint={t('stat.rangeHint')}
                 stale={refreshing}
               />
               <StatCard
                 label={t('stat.vol')}
-                value={pct(result.stats.volMedian)}
-                hint={`${t('stat.drawdown')} ${pct(result.stats.maxDdMedian)}`}
+                value={pct(shownStats.volMedian)}
+                hint={`${t('stat.drawdown')} ${pct(shownStats.maxDdMedian)}`}
                 stale={refreshing}
               />
               <StatCard
